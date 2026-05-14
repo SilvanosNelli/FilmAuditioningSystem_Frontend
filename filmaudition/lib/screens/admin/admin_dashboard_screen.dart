@@ -4,10 +4,11 @@ import '../../services/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../config/app_theme.dart';
 import 'admin_pending_filmmakers_screen.dart';
+import 'admin_create_admin_screen.dart';
 import 'admin_user_management_screen.dart';
 import 'admin_notifications_screen.dart';
-import 'admin_verification_screen.dart';
 import 'admin_server_health_screen.dart';
+import 'admin_logs_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -24,7 +25,26 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _pendingFilmmakersCount = 0;
   int _usersCount = 0;
   int _notificationsCount = 0;
-  int _verificationPendingCount = 0;
+
+  String _adminGreetingName() {
+    final user = context.read<AuthProvider>().user;
+    final socialName = user?.socials?['firstName']?.toString().trim();
+    final socialFullName = user?.socials?['name']?.toString().trim();
+    final username = user?.username.trim();
+
+    String preferred = 'Admin';
+    if (socialName != null && socialName.isNotEmpty) {
+      preferred = socialName;
+    } else if (socialFullName != null && socialFullName.isNotEmpty) {
+      preferred = socialFullName;
+    } else if (username != null && username.isNotEmpty) {
+      preferred = username;
+    }
+
+    final tokens = preferred.split(RegExp(r'[\s._-]+'));
+    final firstToken = tokens.isNotEmpty ? tokens.first.trim() : preferred;
+    return firstToken.isNotEmpty ? firstToken : 'Admin';
+  }
 
   @override
   void initState() {
@@ -43,7 +63,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         _apiService.getPendingFilmmakers(),
         _apiService.getAdminUsers(),
         _apiService.getAdminNotifications(),
-        _apiService.getPendingVerificationDocuments(),
       ]);
 
       if (!mounted) return;
@@ -51,7 +70,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         _pendingFilmmakersCount = (results[0] as List).length;
         _usersCount = (results[1] as List).length;
         _notificationsCount = (results[2] as List).length;
-        _verificationPendingCount = (results[3] as List).length;
         _isLoadingStats = false;
       });
     } catch (e) {
@@ -96,17 +114,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               children: [
                 // Welcome Message
                 Text(
-                  'Welcome, Admin',
+                  'Welcome, ${_adminGreetingName()}',
                   style: Theme.of(context).textTheme.displayMedium,
                 ),
-                const SizedBox(height: AppTheme.spacing8),
+                const SizedBox(height: AppTheme.spacing4),
                 Text(
                   'Manage and monitor the platform',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: AppTheme.spacing24),
+                const SizedBox(height: AppTheme.spacing12),
 
                 if (_isLoadingStats)
                   const Padding(
@@ -129,18 +147,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   title: 'Recent Activity',
                   subtitle: 'Latest notifications and actions',
                   icon: Icons.history,
-                  badgeCount: _notificationsCount,
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => AdminNotificationsScreen(
+                        builder: (_) => AdminLogsScreen(
                           apiService: _apiService,
                         ),
                       ),
                     );
                   },
                 ),
-                const SizedBox(height: AppTheme.spacing16),
+                const SizedBox(height: AppTheme.spacing8),
 
                 // Pending Approvals Card
                 _buildDashboardCard(
@@ -161,7 +178,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         .then((_) => _loadStats());
                   },
                 ),
-                const SizedBox(height: AppTheme.spacing16),
+                const SizedBox(height: AppTheme.spacing8),
 
                 // Server Health Card
                 _buildDashboardCard(
@@ -178,14 +195,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     );
                   },
                 ),
-                const SizedBox(height: AppTheme.spacing24),
+                const SizedBox(height: AppTheme.spacing12),
 
                 // Management Options
                 Text(
                   'Management',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                const SizedBox(height: AppTheme.spacing16),
+                const SizedBox(height: AppTheme.spacing8),
 
                 // User Management
                 _buildManagementOption(
@@ -205,7 +222,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         .then((_) => _loadStats());
                   },
                 ),
-                const SizedBox(height: AppTheme.spacing12),
+                const SizedBox(height: AppTheme.spacing4),
+
+                // Create Admin Users
+                _buildManagementOption(
+                  icon: Icons.admin_panel_settings_outlined,
+                  title: 'Create Admin User',
+                  subtitle: 'Grant admin access to another platform user',
+                  onTap: () {
+                    Navigator.of(context)
+                        .push(
+                          MaterialPageRoute(
+                            builder: (_) => AdminCreateAdminScreen(
+                              apiService: _apiService,
+                              onCreated: _loadStats,
+                            ),
+                          ),
+                        )
+                        .then((_) => _loadStats());
+                  },
+                ),
+                const SizedBox(height: AppTheme.spacing4),
 
                 // Notification System
                 _buildManagementOption(
@@ -222,28 +259,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     );
                   },
                 ),
-                const SizedBox(height: AppTheme.spacing12),
-
-                // Verification Queue
-                _buildManagementOption(
-                  icon: Icons.verified_outlined,
-                  title: 'Verification Queue',
-                  subtitle:
-                      'Review pending verification docs ($_verificationPendingCount)',
-                  onTap: () {
-                    Navigator.of(context)
-                        .push(
-                          MaterialPageRoute(
-                            builder: (_) => AdminVerificationScreen(
-                              apiService: _apiService,
-                              onUpdated: _loadStats,
-                            ),
-                          ),
-                        )
-                        .then((_) => _loadStats());
-                  },
-                ),
-                const SizedBox(height: AppTheme.spacing12),
+                const SizedBox(height: AppTheme.spacing4),
 
                 // Refresh Dashboard
                 _buildManagementOption(
@@ -271,7 +287,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       onTap: onTap,
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(AppTheme.spacing16),
+          padding: const EdgeInsets.all(AppTheme.spacing12),
           child: Row(
             children: [
               Container(
@@ -308,10 +324,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
               if (badgeCount != null)
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTheme.spacing8,
-                    vertical: AppTheme.spacing4,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppTheme.errorColor,
                     borderRadius: BorderRadius.circular(AppTheme.radiusSmall),

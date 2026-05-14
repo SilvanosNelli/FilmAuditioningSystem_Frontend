@@ -20,7 +20,9 @@ class AppConfig {
   static const String filmmakersProfilesEndpoint = '/filmmaker-profiles';
   static const String filmmakerProfileMeEndpoint = '/filmmaker-profiles/me';
   static const String pendingFilmmakersEndpoint = '/admin/filmmakers/pending';
+  static const String pendingFilmmakerDetailsPath = '/admin/filmmakers';
   static const String adminUsersEndpoint = '/admin/users';
+  static const String adminLogsEndpoint = '/admin/logs';
   static const String auditionsEndpoint = '/auditions';
   static const String auditionsActiveEndpoint = '/auditions/active';
   static const String auditionsMineEndpoint = '/auditions/my-auditions';
@@ -40,6 +42,7 @@ class AppConfig {
 
   // Verification
   static const String verificationDocumentsEndpoint = '/verification/documents';
+  static const String verificationDocumentsRegistrationEndpoint = '/verification/documents-registration';
   static const String verificationPendingEndpoint = '/admin/verification/pending';
   static const String verificationAllEndpoint = '/admin/verification/all';
   static const String verificationApprovePath = '/admin/verification';

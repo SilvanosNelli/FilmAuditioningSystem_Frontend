@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import '../../services/api_service.dart';
+import 'admin_create_admin_screen.dart';
 
 class AdminUserManagementScreen extends StatefulWidget {
   final ApiService apiService;
@@ -112,7 +113,30 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('User Management')),
+      appBar: AppBar(
+        title: const Text('User Management'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.admin_panel_settings_outlined),
+            tooltip: 'Create Admin User',
+            onPressed: () {
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (_) => AdminCreateAdminScreen(
+                        apiService: widget.apiService,
+                        onCreated: () async {
+                          await _load();
+                          await widget.onUpdated?.call();
+                        },
+                      ),
+                    ),
+                  )
+                  .then((_) => _load());
+            },
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
@@ -213,20 +237,34 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                                             );
                                           }
                                         },
-                                        itemBuilder: (context) => const [
-                                          PopupMenuItem(
-                                            value: 'activate',
-                                            child: Text('Activate'),
-                                          ),
-                                          PopupMenuItem(
-                                            value: 'suspend',
-                                            child: Text('Suspend'),
-                                          ),
-                                          PopupMenuItem(
+                                        itemBuilder: (context) {
+                                          final items = <PopupMenuEntry<String>>[];
+                                          final st = status.toLowerCase();
+
+                                          // Show 'Activate' only when the user is suspended
+                                          if (st == 'suspended' || st.contains('suspend')) {
+                                            items.add(const PopupMenuItem(
+                                              value: 'activate',
+                                              child: Text('Activate'),
+                                            ));
+                                          }
+
+                                          // Show 'Suspend' only for active users
+                                          if (st == 'active' || st.contains('active')) {
+                                            items.add(const PopupMenuItem(
+                                              value: 'suspend',
+                                              child: Text('Suspend'),
+                                            ));
+                                          }
+
+                                          // Always allow delete
+                                          items.add(const PopupMenuItem(
                                             value: 'delete',
                                             child: Text('Delete'),
-                                          ),
-                                        ],
+                                          ));
+
+                                          return items;
+                                        },
                                       ),
                                     ),
                                   );

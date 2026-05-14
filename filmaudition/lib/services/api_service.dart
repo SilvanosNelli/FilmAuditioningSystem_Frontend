@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:http_parser/http_parser.dart';
 import '../config/app_config.dart';
 import '../models/user_models.dart';
 
@@ -28,7 +29,9 @@ class ApiService {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await _secureStorage.read(key: AppConfig.tokenStorageKey);
+          final token = await _secureStorage.read(
+            key: AppConfig.tokenStorageKey,
+          );
           if (token != null) {
             options.headers['Authorization'] = 'Bearer $token';
           }
@@ -36,6 +39,27 @@ class ApiService {
         },
       ),
     );
+
+    // Add detailed logging in debug mode to help with debugging network requests
+    if (kDebugMode) {
+      _dio.interceptors.add(
+        LogInterceptor(
+          request: true,
+          requestHeader: true,
+          requestBody: true,
+          responseHeader: true,
+          responseBody: true,
+          error: true,
+          logPrint: (obj) {
+            // Print with a consistent prefix to make logs easy to find
+            // and include timestamp.
+            final ts = DateTime.now().toIso8601String();
+            // ignore: avoid_print
+            print('[API][$ts] $obj');
+          },
+        ),
+      );
+    }
   }
 
   // Authentication endpoints
@@ -50,7 +74,9 @@ class ApiService {
         final authResponse = AuthResponse.fromJson(response.data);
         await _saveToken(authResponse.token);
         return authResponse;
-      } else if (response.statusCode == 401 || response.statusCode == 403 || response.statusCode == 404) {
+      } else if (response.statusCode == 401 ||
+          response.statusCode == 403 ||
+          response.statusCode == 404) {
         final message = response.data['message'] ?? 'Login failed';
         throw Exception(message);
       } else {
@@ -59,11 +85,15 @@ class ApiService {
       }
     } on DioException catch (e) {
       if (e.type == DioExceptionType.connectionTimeout) {
-        throw Exception('Connection timed out. Please check your internet connection.');
+        throw Exception(
+          'Connection timed out. Please check your internet connection.',
+        );
       } else if (e.type == DioExceptionType.receiveTimeout) {
         throw Exception('Server took too long to respond. Please try again.');
       } else if (e.type == DioExceptionType.unknown) {
-        throw Exception('Network error. Please check your internet connection.');
+        throw Exception(
+          'Network error. Please check your internet connection.',
+        );
       } else {
         throw Exception('Network error: ${e.message}');
       }
@@ -84,14 +114,16 @@ class ApiService {
         await _saveToken(authResponse.token);
         return authResponse;
       } else {
-        throw Exception(response.data['message'] ?? 'Registration failed');
+        _throwRegistrationException(response.data, 'Registration failed');
       }
     } on DioException catch (e) {
       throw Exception('Network error: ${e.message}');
     }
   }
 
-  Future<AuthResponse> registerFilmmaker(RegisterFilmmakerRequest request) async {
+  Future<AuthResponse> registerFilmmaker(
+    RegisterFilmmakerRequest request,
+  ) async {
     try {
       final response = await _dio.post(
         AppConfig.authRegisterEndpoint,
@@ -103,11 +135,167 @@ class ApiService {
         await _saveToken(authResponse.token);
         return authResponse;
       } else {
-        throw Exception(response.data['message'] ?? 'Registration failed');
+        _throwRegistrationException(response.data, 'Registration failed');
       }
     } on DioException catch (e) {
       throw Exception('Network error: ${e.message}');
     }
+  }
+
+  Future<UploadedMediaResult> uploadMediaAttachment(XFile file, {bool isRegistration = false}) async {
+    try {
+      final multipartFile = await _buildMultipartFile(file);
+      final formData = FormData.fromMap({'file': multipartFile});
+
+      final endpoint = isRegistration 
+        ? '/media/upload-registration'
+        : AppConfig.mediaUploadEndpoint;
+
+        // Debug logging
+        print('[uploadMediaAttachment] isRegistration: $isRegistration');
+        print('[uploadMediaAttachment] endpoint: $endpoint');
+        print('[uploadMediaAttachment] full URL: ${AppConfig.baseUrl}$endpoint');
+        print('[uploadMediaAttachment] file: ${file.name}');
+
+      final response = await _dio.post(
+        endpoint,
+        data: formData,
+      );
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        return UploadedMediaResult.fromJson(data);
+      }
+
+      throw Exception(
+        _extractApiMessage(response.data, 'Failed to upload media'),
+      );
+    } on DioException catch (e) {
+      throw Exception(
+        _extractDioMessage(e, 'Network error while uploading media'),
+      );
+    }
+  }
+
+  Future<int> createVerificationDocument(
+    String documentLink, {
+    bool isRegistration = false,
+  }) async {
+    try {
+      final endpoint = isRegistration
+          ? AppConfig.verificationDocumentsRegistrationEndpoint
+          : AppConfig.verificationDocumentsEndpoint;
+      
+        // Debug logging
+        print('[createVerificationDocument] isRegistration: $isRegistration');
+        print('[createVerificationDocument] endpoint: $endpoint');
+        print('[createVerificationDocument] full URL: ${AppConfig.baseUrl}$endpoint');
+        print('[createVerificationDocument] documentLink: $documentLink');
+
+      final response = await _dio.post(
+        endpoint,
+        data: {'documentLink': documentLink},
+      );
+
+      if (response.statusCode == 201) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        final verificationId =
+            data['verificationId'] ?? data['verification_id'];
+        if (verificationId is int) {
+          return verificationId;
+        }
+        if (verificationId is num) {
+          return verificationId.toInt();
+        }
+        throw Exception('Invalid verification response');
+      }
+
+      // Extract actual error message from backend response
+      final errorMessage = response.data is Map<String, dynamic>
+          ? (response.data['message'] ?? 'Failed to create verification document')
+          : 'Failed to create verification document (${response.statusCode})';
+      throw Exception(errorMessage);
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(
+        message ?? 'Network error while creating verification document',
+      );
+    }
+  }
+
+  Future<void> updateFilmmakerProfile(Map<String, dynamic> data) async {
+    try {
+      final response = await _dio.put(
+        AppConfig.filmmakersProfilesEndpoint,
+        data: data,
+      );
+
+      if (response.statusCode == 200) {
+        return;
+      }
+
+      _throwRegistrationException(
+        response.data,
+        'Failed to update filmmaker profile',
+      );
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(
+        message ?? 'Network error while updating filmmaker profile',
+      );
+    }
+  }
+
+  Future<User> createAdminUser(RegisterAdminRequest request) async {
+    try {
+      final response = await _dio.post(
+        AppConfig.authRegisterEndpoint,
+        data: request.toJson(),
+      );
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        final authResponse = AuthResponse.fromJson(response.data);
+        return authResponse.user;
+      }
+
+      _throwRegistrationException(response.data, 'Failed to create admin user');
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while creating admin user');
+    }
+  }
+
+  Never _throwRegistrationException(dynamic payload, String fallbackMessage) {
+    if (payload is Map<String, dynamic>) {
+      final message = payload['message']?.toString() ?? fallbackMessage;
+      final data = payload['data'];
+      final fieldErrors = <String, String>{};
+
+      if (data is Map<String, dynamic>) {
+        final errors = data['errors'];
+        if (errors is List) {
+          for (final error in errors) {
+            if (error is Map<String, dynamic>) {
+              final field = error['field']?.toString();
+              final errorMessage = error['message']?.toString();
+              if (field != null && errorMessage != null) {
+                fieldErrors[field] = errorMessage;
+              }
+            }
+          }
+        }
+      }
+
+      throw ValidationException(message, fieldErrors);
+    }
+
+    throw ValidationException(fallbackMessage);
   }
 
   // User endpoints
@@ -258,8 +446,7 @@ class ApiService {
           'title': title,
           if (description != null) 'description': description,
           if (role != null) 'role': role,
-          if (countAsExperience != null)
-            'countAsExperience': countAsExperience,
+          if (countAsExperience != null) 'countAsExperience': countAsExperience,
           if (mediaId != null) 'mediaId': mediaId,
         },
       );
@@ -290,8 +477,7 @@ class ApiService {
           if (title != null) 'title': title,
           if (description != null) 'description': description,
           if (role != null) 'role': role,
-          if (countAsExperience != null)
-            'countAsExperience': countAsExperience,
+          if (countAsExperience != null) 'countAsExperience': countAsExperience,
           if (mediaId != null) 'mediaId': mediaId,
         },
       );
@@ -309,9 +495,7 @@ class ApiService {
 
   Future<void> deletePortfolioItem(int id) async {
     try {
-      final response = await _dio.delete(
-        '${AppConfig.portfolioEndpoint}/$id',
-      );
+      final response = await _dio.delete('${AppConfig.portfolioEndpoint}/$id');
 
       if (response.statusCode != 200) {
         throw Exception('Failed to delete portfolio item');
@@ -508,7 +692,33 @@ class ApiService {
       final message = e.response?.data is Map<String, dynamic>
           ? (e.response?.data['message'] ?? e.message)
           : e.message;
-      throw Exception(message ?? 'Network error while loading pending filmmakers');
+      throw Exception(
+        message ?? 'Network error while loading pending filmmakers',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> getPendingFilmmakerDetails(int userId) async {
+    try {
+      final response = await _dio.get(
+        '${AppConfig.pendingFilmmakerDetailsPath}/$userId/details',
+      );
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        return (data['details'] as Map<String, dynamic>?) ??
+            <String, dynamic>{};
+      }
+      final message = response.data is Map<String, dynamic>
+          ? (response.data['message'] ?? 'Failed to load filmmaker details')
+          : 'Failed to load filmmaker details';
+      throw Exception(message);
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(
+        message ?? 'Network error while loading filmmaker details',
+      );
     }
   }
 
@@ -563,7 +773,8 @@ class ApiService {
         queryParameters: {
           if (role != null && role.isNotEmpty) 'role': role,
           if (status != null && status.isNotEmpty) 'status': status,
-          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
           if (includeDeleted) 'includeDeleted': 'true',
         },
       );
@@ -583,6 +794,33 @@ class ApiService {
           ? (e.response?.data['message'] ?? e.message)
           : e.message;
       throw Exception(message ?? 'Network error while loading users');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getAdminActivityLogs({
+    int limit = 50,
+  }) async {
+    try {
+      final response = await _dio.get(
+        AppConfig.adminLogsEndpoint,
+        queryParameters: {'limit': limit},
+      );
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        final logs = data['logs'] as List<dynamic>;
+        return logs.whereType<Map<String, dynamic>>().toList();
+      }
+
+      final message = response.data is Map<String, dynamic>
+          ? (response.data['message'] ?? 'Failed to fetch admin logs')
+          : 'Failed to fetch admin logs';
+      throw Exception(message);
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while loading admin logs');
     }
   }
 
@@ -653,9 +891,7 @@ class ApiService {
     try {
       final response = await _dio.get(
         AppConfig.adminNotificationsEndpoint,
-        queryParameters: {
-          if (includeDeleted) 'includeDeleted': 'true',
-        },
+        queryParameters: {if (includeDeleted) 'includeDeleted': 'true'},
       );
       if (response.statusCode == 200) {
         final rows = response.data['data'] as List<dynamic>;
@@ -681,14 +917,17 @@ class ApiService {
         return rows.whereType<Map<String, dynamic>>().toList();
       }
       final message = response.data is Map<String, dynamic>
-          ? (response.data['message'] ?? 'Failed to fetch pending verification documents')
+          ? (response.data['message'] ??
+                'Failed to fetch pending verification documents')
           : 'Failed to fetch pending verification documents';
       throw Exception(message);
     } on DioException catch (e) {
       final message = e.response?.data is Map<String, dynamic>
           ? (e.response?.data['message'] ?? e.message)
           : e.message;
-      throw Exception(message ?? 'Network error while loading verification documents');
+      throw Exception(
+        message ?? 'Network error while loading verification documents',
+      );
     }
   }
 
@@ -732,48 +971,126 @@ class ApiService {
 
   Future<int> uploadMediaFile(XFile file) async {
     try {
-      MultipartFile multipartFile;
-
-      if (kIsWeb) {
-        final bytes = await file.readAsBytes();
-        multipartFile = MultipartFile.fromBytes(
-          bytes,
-          filename: file.name,
-        );
-      } else {
-        multipartFile = await MultipartFile.fromFile(
-          file.path,
-          filename: file.name,
-        );
-      }
-
-      final formData = FormData.fromMap({
-        'file': multipartFile,
-      });
+      final multipartFile = await _buildMultipartFile(file);
+      final formData = FormData.fromMap({'file': multipartFile});
 
       final response = await _dio.post(
         AppConfig.mediaUploadEndpoint,
         data: formData,
-        options: Options(contentType: 'multipart/form-data'),
       );
 
-      if (response.statusCode == 201) {
+      if (response.statusCode == 201 || response.statusCode == 200) {
         final data = response.data['data'] as Map<String, dynamic>;
-        return data['mediaId'] as int;
+        final mediaId = data['mediaId'] ?? data['media_id'];
+        if (mediaId is int) return mediaId;
+        if (mediaId is num) return mediaId.toInt();
+        throw Exception('Invalid media upload response');
       } else {
-        throw Exception('Failed to upload media');
+        throw Exception(
+          _extractApiMessage(response.data, 'Failed to upload media'),
+        );
       }
     } on DioException catch (e) {
-      throw Exception('Network error: ${e.message}');
+      throw Exception(
+        _extractDioMessage(e, 'Network error while uploading media'),
+      );
     }
+  }
+
+  Future<MultipartFile> _buildMultipartFile(XFile file) async {
+    final contentType = _contentTypeForFileName(file.name);
+
+    if (kIsWeb) {
+      final bytes = await file.readAsBytes();
+      return MultipartFile.fromBytes(
+        bytes,
+        filename: file.name,
+        contentType: contentType,
+      );
+    }
+
+    return MultipartFile.fromFile(
+      file.path,
+      filename: file.name,
+      contentType: contentType,
+    );
+  }
+
+  MediaType? _contentTypeForFileName(String fileName) {
+    final lower = fileName.toLowerCase();
+
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+      return MediaType('image', 'jpeg');
+    }
+    if (lower.endsWith('.png')) {
+      return MediaType('image', 'png');
+    }
+    if (lower.endsWith('.gif')) {
+      return MediaType('image', 'gif');
+    }
+    if (lower.endsWith('.webp')) {
+      return MediaType('image', 'webp');
+    }
+    if (lower.endsWith('.pdf')) {
+      return MediaType('application', 'pdf');
+    }
+    if (lower.endsWith('.docx')) {
+      return MediaType(
+        'application',
+        'vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+    }
+    if (lower.endsWith('.mp4')) {
+      return MediaType('video', 'mp4');
+    }
+    if (lower.endsWith('.mov')) {
+      return MediaType('video', 'quicktime');
+    }
+    if (lower.endsWith('.avi')) {
+      return MediaType('video', 'x-msvideo');
+    }
+    if (lower.endsWith('.mkv')) {
+      return MediaType('video', 'x-matroska');
+    }
+    if (lower.endsWith('.webm')) {
+      return MediaType('video', 'webm');
+    }
+
+    return MediaType('application', 'octet-stream');
+  }
+
+  String _extractApiMessage(dynamic payload, String fallbackMessage) {
+    if (payload is Map<String, dynamic>) {
+      final message = payload['message'];
+      if (message != null) return message.toString();
+
+      final error = payload['error'];
+      if (error != null) return error.toString();
+    }
+
+    return fallbackMessage;
+  }
+
+  String _extractDioMessage(DioException e, String fallbackMessage) {
+    final data = e.response?.data;
+    if (data is Map<String, dynamic>) {
+      final message = data['message'];
+      if (message != null) return message.toString();
+
+      final error = data['error'];
+      if (error != null) return error.toString();
+    }
+
+    if (e.message != null && e.message!.trim().isNotEmpty) {
+      return e.message!;
+    }
+
+    return fallbackMessage;
   }
 
   // Storage methods
   Future<void> _saveToken(String token) async {
-    await _secureStorage.write(
-      key: AppConfig.tokenStorageKey,
-      value: token,
-    );
+    await _secureStorage.write(key: AppConfig.tokenStorageKey, value: token);
   }
 
   Future<String?> getToken() async {

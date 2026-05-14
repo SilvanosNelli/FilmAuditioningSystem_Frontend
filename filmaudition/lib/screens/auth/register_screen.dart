@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_theme.dart';
 import '../../services/auth_provider.dart';
@@ -45,18 +47,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
               Text(
                 'Join CineFrame',
                 style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: AppTheme.spacing8),
               Text(
                 'Choose how you want to use CineFrame',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: AppTheme.spacing32),
-              
+
               // Talent Card
               _buildRoleCard(
                 icon: Icons.star_outline,
@@ -67,7 +69,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 },
               ),
               const SizedBox(height: AppTheme.spacing16),
-              
+
               // Filmmaker Card
               _buildRoleCard(
                 icon: Icons.movie_creation_outlined,
@@ -77,9 +79,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   setState(() => _selectedRole = 'FILMMAKER');
                 },
               ),
-              
+
               const Spacer(),
-              
+
               // Back to login
               Padding(
                 padding: const EdgeInsets.only(bottom: AppTheme.spacing24),
@@ -89,9 +91,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Text(
                       'Already have an account? ',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                     TextButton(
@@ -122,23 +122,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                icon,
-                size: 40,
-                color: AppTheme.primaryColor,
-              ),
+              Icon(icon, size: 40, color: AppTheme.primaryColor),
               const SizedBox(height: AppTheme.spacing12),
               Text(
                 title,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: AppTheme.spacing8),
               Text(
                 subtitle,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -152,10 +148,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 class TalentRegistrationScreen extends StatefulWidget {
   final VoidCallback onBack;
 
-  const TalentRegistrationScreen({
-    super.key,
-    required this.onBack,
-  });
+  const TalentRegistrationScreen({super.key, required this.onBack});
 
   @override
   State<TalentRegistrationScreen> createState() =>
@@ -173,6 +166,7 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
   final _emailController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   String? _selectedGender;
   final List<String> _worksList = [];
@@ -181,6 +175,9 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
   String? _emailError;
   String? _usernameError;
   String? _passwordError;
+  String? _confirmPasswordError;
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
 
   @override
   void dispose() {
@@ -192,6 +189,7 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
     _emailController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -224,14 +222,16 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
           children: [
             // Progress indicator
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacing24),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spacing24,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Step ${_currentStep + 1} of 3',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppTheme.primaryColor,
+                      color: AppTheme.primaryColor,
                     ),
                   ),
                   const SizedBox(height: AppTheme.spacing8),
@@ -240,8 +240,9 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
                     child: LinearProgressIndicator(
                       value: (_currentStep + 1) / 3,
                       minHeight: 4,
-                      backgroundColor:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
                       valueColor: const AlwaysStoppedAnimation<Color>(
                         AppTheme.primaryColor,
                       ),
@@ -251,15 +252,17 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
               ),
             ),
             const SizedBox(height: AppTheme.spacing24),
-            
+
             // Content
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacing24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.spacing24,
+                ),
                 child: _buildStepContent(),
               ),
             ),
-            
+
             // Navigation buttons
             Padding(
               padding: const EdgeInsets.all(AppTheme.spacing24),
@@ -272,7 +275,8 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
                         child: const Text('Previous'),
                       ),
                     ),
-                  if (_currentStep > 0) const SizedBox(width: AppTheme.spacing16),
+                  if (_currentStep > 0)
+                    const SizedBox(width: AppTheme.spacing16),
                   Expanded(
                     child: ElevatedButton(
                       onPressed: _currentStep < 2 ? _nextStep : _handleRegister,
@@ -312,7 +316,10 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
         const SizedBox(height: AppTheme.spacing20),
         TextField(
           controller: _nameController,
-          decoration: InputDecoration(hintText: 'Full Name', errorText: _nameError),
+          decoration: InputDecoration(
+            hintText: 'Full Name',
+            errorText: _nameError,
+          ),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
@@ -325,10 +332,7 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
           initialValue: _selectedGender,
           decoration: const InputDecoration(hintText: 'Gender'),
           items: ['Male', 'Female', 'Other'].map((String value) {
-            return DropdownMenuItem<String>(
-              value: value,
-              child: Text(value),
-            );
+            return DropdownMenuItem<String>(value: value, child: Text(value));
           }).toList(),
           onChanged: (String? newValue) {
             setState(() => _selectedGender = newValue);
@@ -342,17 +346,12 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Bio & Works',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        Text('Bio & Works', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: AppTheme.spacing20),
         TextField(
           controller: _bioController,
           maxLines: 4,
-          decoration: const InputDecoration(
-            hintText: 'Tell us about yourself',
-          ),
+          decoration: const InputDecoration(hintText: 'Tell us about yourself'),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
@@ -406,25 +405,57 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
         TextField(
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
-          decoration: InputDecoration(hintText: 'Email', errorText: _emailError),
+          decoration: InputDecoration(
+            hintText: 'Email',
+            errorText: _emailError,
+          ),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _usernameController,
-          decoration: InputDecoration(hintText: 'Username', errorText: _usernameError),
+          decoration: InputDecoration(
+            hintText: 'Username',
+            errorText: _usernameError,
+          ),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _passwordController,
-          obscureText: true,
-          decoration: InputDecoration(hintText: 'Password', errorText: _passwordError),
+          obscureText: _obscurePassword,
+          decoration: InputDecoration(
+            hintText: 'Password',
+            errorText: _passwordError,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppTheme.spacing16),
+        TextField(
+          controller: _confirmPasswordController,
+          obscureText: _obscureConfirm,
+          decoration: InputDecoration(
+            hintText: 'Confirm Password',
+            errorText: _confirmPasswordError,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscureConfirm ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: () =>
+                  setState(() => _obscureConfirm = !_obscureConfirm),
+            ),
+          ),
         ),
         const SizedBox(height: AppTheme.spacing8),
         Text(
           'Password requirements: at least 8 characters.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -475,6 +506,10 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
       _passwordError = 'Password must be at least 8 characters';
       hasError = true;
     }
+    if (_passwordController.text != _confirmPasswordController.text) {
+      _confirmPasswordError = 'Passwords do not match';
+      hasError = true;
+    }
 
     if (hasError) {
       setState(() {});
@@ -494,14 +529,29 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
           phone: _phoneController.text.isEmpty ? null : _phoneController.text,
         )
         .then((success) {
-      if (!mounted) return;
-      if (success) {
-        Navigator.of(context).pushReplacementNamed('/talent_home');
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(authProvider.errorMessage ?? 'Registration failed')),
-        );
-      }
+          if (!mounted) return;
+          if (success) {
+            Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+          } else {
+            _applyServerValidationErrors(authProvider.fieldErrors);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  authProvider.errorMessage ?? 'Registration failed',
+                ),
+              ),
+            );
+          }
+        });
+  }
+
+  void _applyServerValidationErrors(Map<String, String> fieldErrors) {
+    setState(() {
+      _nameError = fieldErrors['name'];
+      _ageError = fieldErrors['age'];
+      _emailError = fieldErrors['email'];
+      _usernameError = fieldErrors['username'];
+      _passwordError = fieldErrors['password'];
     });
   }
 }
@@ -509,17 +559,15 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
 class FilmmakerRegistrationScreen extends StatefulWidget {
   final VoidCallback onBack;
 
-  const FilmmakerRegistrationScreen({
-    super.key,
-    required this.onBack,
-  });
+  const FilmmakerRegistrationScreen({super.key, required this.onBack});
 
   @override
   State<FilmmakerRegistrationScreen> createState() =>
       _FilmmakerRegistrationScreenState();
 }
 
-class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScreen> {
+class _FilmmakerRegistrationScreenState
+    extends State<FilmmakerRegistrationScreen> {
   int _currentStep = 0;
 
   final _nameController = TextEditingController();
@@ -537,8 +585,20 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
   final _emailController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
+  String? _confirmPasswordError;
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
   final _governmentIdController = TextEditingController();
   final _associationIdController = TextEditingController();
+  final ImagePicker _imagePicker = ImagePicker();
+  XFile? _governmentDocument;
+  XFile? _associationDocument;
+  String? _governmentIdError;
+  String? _associationIdError;
+  String? _governmentDocumentError;
+  String? _associationDocumentError;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -551,6 +611,7 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
     _emailController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _governmentIdController.dispose();
     _associationIdController.dispose();
     super.dispose();
@@ -566,6 +627,42 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
     if (_currentStep > 0) {
       setState(() => _currentStep--);
     }
+  }
+
+  Future<void> _pickGovernmentDocument() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'],
+      allowMultiple: false,
+    );
+    
+    if (result == null || result.files.isEmpty) return;
+
+    final file = result.files.first;
+    final xFile = XFile(file.path!, name: file.name);
+
+    setState(() {
+      _governmentDocument = xFile;
+      _governmentDocumentError = null;
+    });
+  }
+
+  Future<void> _pickAssociationDocument() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp'],
+      allowMultiple: false,
+    );
+    
+    if (result == null || result.files.isEmpty) return;
+
+    final file = result.files.first;
+    final xFile = XFile(file.path!, name: file.name);
+
+    setState(() {
+      _associationDocument = xFile;
+      _associationDocumentError = null;
+    });
   }
 
   @override
@@ -585,14 +682,16 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
           children: [
             // Progress indicator
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacing24),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTheme.spacing24,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Step ${_currentStep + 1} of 3',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppTheme.primaryColor,
+                      color: AppTheme.primaryColor,
                     ),
                   ),
                   const SizedBox(height: AppTheme.spacing8),
@@ -601,8 +700,9 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
                     child: LinearProgressIndicator(
                       value: (_currentStep + 1) / 3,
                       minHeight: 4,
-                      backgroundColor:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
                       valueColor: const AlwaysStoppedAnimation<Color>(
                         AppTheme.primaryColor,
                       ),
@@ -612,15 +712,17 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
               ),
             ),
             const SizedBox(height: AppTheme.spacing24),
-            
+
             // Content
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacing24),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.spacing24,
+                ),
                 child: _buildStepContent(),
               ),
             ),
-            
+
             // Navigation buttons
             Padding(
               padding: const EdgeInsets.all(AppTheme.spacing24),
@@ -629,15 +731,26 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
                   if (_currentStep > 0)
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: _previousStep,
+                        onPressed: _isSubmitting ? null : _previousStep,
                         child: const Text('Previous'),
                       ),
                     ),
-                  if (_currentStep > 0) const SizedBox(width: AppTheme.spacing16),
+                  if (_currentStep > 0)
+                    const SizedBox(width: AppTheme.spacing16),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: _currentStep < 2 ? _nextStep : _handleRegister,
-                      child: Text(_currentStep < 2 ? 'Next' : 'Register'),
+                      onPressed: _isSubmitting
+                          ? null
+                          : (_currentStep < 2
+                                ? _nextStep
+                                : () => _handleRegister()),
+                      child: Text(
+                        _isSubmitting && _currentStep == 2
+                            ? 'Submitting...'
+                            : _currentStep < 2
+                            ? 'Next'
+                            : 'Register',
+                      ),
                     ),
                   ),
                 ],
@@ -673,18 +786,23 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
         const SizedBox(height: AppTheme.spacing20),
         TextField(
           controller: _nameController,
-          decoration: InputDecoration(hintText: 'Full Name', errorText: _nameError),
+          decoration: InputDecoration(
+            hintText: 'Full Name',
+            errorText: _nameError,
+          ),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _ageController,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(hintText: 'Age (optional)', errorText: _ageError),
+          decoration: InputDecoration(hintText: 'Age', errorText: _ageError),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _companyNameController,
-          decoration: const InputDecoration(hintText: 'Company/Production Name'),
+          decoration: const InputDecoration(
+            hintText: 'Company/Production Name',
+          ),
         ),
       ],
     );
@@ -694,10 +812,7 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'About You',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
+        Text('About You', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: AppTheme.spacing20),
         TextField(
           controller: _bioController,
@@ -739,17 +854,65 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
         const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _governmentIdController,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Government ID Number',
+            errorText: _governmentIdError,
           ),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _associationIdController,
-          decoration: const InputDecoration(
-            hintText: 'Film Association ID (optional)',
+          decoration: InputDecoration(
+            hintText: 'Film Association ID',
+            errorText: _associationIdError,
           ),
         ),
+        const SizedBox(height: AppTheme.spacing20),
+        Text(
+          'Verification Documents',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: AppTheme.spacing12),
+        _buildDocumentPicker(
+          label: 'Government ID document',
+          file: _governmentDocument,
+          errorText: _governmentDocumentError,
+          onPick: _pickGovernmentDocument,
+        ),
+        const SizedBox(height: AppTheme.spacing12),
+        _buildDocumentPicker(
+          label: 'Film association document',
+          file: _associationDocument,
+          errorText: _associationDocumentError,
+          onPick: _pickAssociationDocument,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDocumentPicker({
+    required String label,
+    required XFile? file,
+    required String? errorText,
+    required VoidCallback onPick,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          onPressed: onPick,
+          icon: const Icon(Icons.attach_file),
+          label: Text(file == null ? label : file.name),
+        ),
+        if (errorText != null) ...[
+          const SizedBox(height: AppTheme.spacing4),
+          Text(
+            errorText,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -772,31 +935,65 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
         TextField(
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
-          decoration: InputDecoration(hintText: 'Email', errorText: _emailError),
+          decoration: InputDecoration(
+            hintText: 'Email',
+            errorText: _emailError,
+          ),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _usernameController,
-          decoration: InputDecoration(hintText: 'Username', errorText: _usernameError),
+          decoration: InputDecoration(
+            hintText: 'Username',
+            errorText: _usernameError,
+          ),
         ),
         const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _passwordController,
-          obscureText: true,
-          decoration: InputDecoration(hintText: 'Password', errorText: _passwordError),
+          obscureText: _obscurePassword,
+          decoration: InputDecoration(
+            hintText: 'Password',
+            errorText: _passwordError,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppTheme.spacing16),
+        TextField(
+          controller: _confirmPasswordController,
+          obscureText: _obscureConfirm,
+          decoration: InputDecoration(
+            hintText: 'Confirm Password',
+            errorText: _confirmPasswordError,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscureConfirm ? Icons.visibility_off : Icons.visibility,
+              ),
+              onPressed: () =>
+                  setState(() => _obscureConfirm = !_obscureConfirm),
+            ),
+          ),
         ),
         const SizedBox(height: AppTheme.spacing8),
         Text(
           'Password requirements: at least 8 characters.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
   }
 
-  void _handleRegister() {
+  Future<void> _handleRegister() async {
+    if (_isSubmitting) return;
+
     final authProvider = context.read<AuthProvider>();
     // Clear previous errors
     setState(() {
@@ -805,10 +1002,27 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
       _emailError = null;
       _usernameError = null;
       _passwordError = null;
+      _confirmPasswordError = null;
+      _governmentIdError = null;
+      _associationIdError = null;
+      _governmentDocumentError = null;
+      _associationDocumentError = null;
     });
 
     bool hasError = false;
     final age = int.tryParse(_ageController.text);
+
+    if (_nameController.text.trim().isEmpty) {
+      _nameError = 'Name is required';
+      hasError = true;
+    }
+    if (age == null) {
+      _ageError = 'Age is required';
+      hasError = true;
+    } else if (age < 18) {
+      _ageError = 'Must be at least 18 years old';
+      hasError = true;
+    }
 
     if (_usernameController.text.length < 3) {
       _usernameError = 'Username must be at least 3 characters';
@@ -822,6 +1036,26 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
       _passwordError = 'Password must be at least 8 characters';
       hasError = true;
     }
+    if (_passwordController.text != _confirmPasswordController.text) {
+      _confirmPasswordError = 'Passwords do not match';
+      hasError = true;
+    }
+    if (_governmentIdController.text.trim().isEmpty) {
+      _governmentIdError = 'Government ID is required';
+      hasError = true;
+    }
+    if (_associationIdController.text.trim().isEmpty) {
+      _associationIdError = 'Film association ID is required';
+      hasError = true;
+    }
+    if (_governmentDocument == null) {
+      _governmentDocumentError = 'Upload a government ID document';
+      hasError = true;
+    }
+    if (_associationDocument == null) {
+      _associationDocumentError = 'Upload a film association document';
+      hasError = true;
+    }
 
     if (hasError) {
       setState(() {});
@@ -830,26 +1064,51 @@ class _FilmmakerRegistrationScreenState extends State<FilmmakerRegistrationScree
 
     final experiences = _worksList.isEmpty ? null : _worksList.join('; ');
 
-    authProvider
-        .registerFilmmaker(
-          username: _usernameController.text,
-          email: _emailController.text,
-          password: _passwordController.text,
-          phone: _phoneController.text.isEmpty ? null : _phoneController.text,
-          name: _nameController.text.isEmpty ? null : _nameController.text,
-          age: age,
-          bio: _bioController.text.isEmpty ? null : _bioController.text,
-          experiences: experiences,
-        )
-        .then((success) {
+    setState(() => _isSubmitting = true);
+
+    try {
+      final success = await authProvider.registerFilmmaker(
+        username: _usernameController.text,
+        email: _emailController.text,
+        password: _passwordController.text,
+        phone: _phoneController.text.isEmpty ? null : _phoneController.text,
+        name: _nameController.text.trim(),
+        age: age,
+        bio: _bioController.text.isEmpty ? null : _bioController.text,
+        experiences: experiences,
+        governmentIdText: _governmentIdController.text.trim(),
+        faIdText: _associationIdController.text.trim(),
+        governmentDocument: _governmentDocument!,
+        faDocument: _associationDocument!,
+      );
+
       if (!mounted) return;
       if (success) {
-        Navigator.of(context).pushReplacementNamed('/filmmaker_home');
+        Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
       } else {
+        _applyServerValidationErrors(authProvider.fieldErrors);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(authProvider.errorMessage ?? 'Registration failed')),
+          SnackBar(
+            content: Text(authProvider.errorMessage ?? 'Registration failed'),
+          ),
         );
       }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  void _applyServerValidationErrors(Map<String, String> fieldErrors) {
+    setState(() {
+      _nameError = fieldErrors['name'];
+      _ageError = fieldErrors['age'];
+      _emailError = fieldErrors['email'];
+      _usernameError = fieldErrors['username'];
+      _passwordError = fieldErrors['password'];
+      _governmentIdError = fieldErrors['governmentIdText'];
+      _associationIdError = fieldErrors['faIdText'];
     });
   }
 }

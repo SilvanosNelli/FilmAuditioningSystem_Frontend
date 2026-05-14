@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../models/user_models.dart';
@@ -8,7 +9,7 @@ import 'api_service.dart';
 class AuthProvider extends ChangeNotifier {
   late ApiService _apiService;
   late SharedPreferences _prefs;
-  
+
   User? _user;
   String? _token;
   String? _userRole;
@@ -16,6 +17,7 @@ class AuthProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isInitialized = false;
   String? _errorMessage;
+  Map<String, String> _fieldErrors = {};
   late final Future<void> _initializationFuture;
 
   // Getters
@@ -26,6 +28,7 @@ class AuthProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isInitialized => _isInitialized;
   String? get errorMessage => _errorMessage;
+  Map<String, String> get fieldErrors => _fieldErrors;
   Future<void> get initialization => _initializationFuture;
 
   AuthProvider() {
@@ -35,12 +38,20 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> _initializeAuth() async {
     _prefs = await SharedPreferences.getInstance();
-    
+
     final savedToken = await _apiService.getToken();
     final savedRole = _prefs.getString(AppConfig.userRoleStorageKey);
     final savedUserData = _prefs.getString(AppConfig.userDataStorageKey);
 
     if (savedToken != null && savedToken.isNotEmpty) {
+      final tokenIsUsable = _isJwtUsable(savedToken);
+      if (!tokenIsUsable) {
+        await _clearSession();
+        _isInitialized = true;
+        notifyListeners();
+        return;
+      }
+
       _token = savedToken;
       _userRole = savedRole;
 
@@ -50,37 +61,59 @@ class AuthProvider extends ChangeNotifier {
           _user = User.fromJson(parsedUser);
           _userRole ??= _user?.role;
         } catch (_) {
-          // Ignore stale cached user data and continue with the stored token/role.
+          // Ignore stale cached user data and continue with a live profile fetch.
         }
       }
 
-      if (_userRole == null && _user != null) {
-        _userRole = _user!.role;
-      }
-
-      if (_userRole == null) {
+      try {
+        final freshUser = await _apiService.getUserProfile();
+        _user = freshUser;
+        _userRole = freshUser.role;
+        await _prefs.setString(AppConfig.userRoleStorageKey, freshUser.role);
+        await _prefs.setString(
+          AppConfig.userDataStorageKey,
+          jsonEncode(freshUser.toJson()),
+        );
+        _isLoggedIn = true;
+      } catch (_) {
         await _clearSession();
         _isInitialized = true;
         notifyListeners();
         return;
       }
-
-      _isLoggedIn = true;
     }
 
     _isInitialized = true;
     notifyListeners();
   }
 
+  bool _isJwtUsable(String token) {
+    final parts = token.split('.');
+    if (parts.length != 3) return false;
+
+    try {
+      final payload = jsonDecode(
+        utf8.decode(base64Url.normalize(parts[1]).codeUnits),
+      ) as Map<String, dynamic>;
+      final exp = payload['exp'];
+      if (exp is! num) return true;
+      final expiry = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000);
+      return expiry.isAfter(DateTime.now());
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> login(String email, String password) async {
     await initialization;
     _isLoading = true;
     _errorMessage = null;
+    _fieldErrors = {};
     notifyListeners();
 
     try {
       final authResponse = await _apiService.login(email, password);
-      
+
       _user = authResponse.user;
       _token = authResponse.token;
       _userRole = authResponse.user.role;
@@ -92,6 +125,7 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
+      _fieldErrors = _extractFieldErrors(e);
       _errorMessage = _parseErrorMessage(e);
       _isLoading = false;
       notifyListeners();
@@ -101,11 +135,12 @@ class AuthProvider extends ChangeNotifier {
 
   String _parseErrorMessage(Object error) {
     final errorString = error.toString();
-    
+
     // Extract message from Exception wrapper
     if (errorString.startsWith('Exception: ')) {
       final message = errorString.substring('Exception: '.length);
-      if (message == 'Account is pending approval. Please wait for administrator verification.') {
+      if (message ==
+          'Account is pending approval. Please wait for administrator verification.') {
         return 'Your filmmaker account is pending admin approval. You will be able to sign in once it is approved.';
       }
       if (message == 'Account is suspended. Please contact support.') {
@@ -113,7 +148,7 @@ class AuthProvider extends ChangeNotifier {
       }
       return message;
     }
-    
+
     // Handle network errors
     if (errorString.contains('Connection refused')) {
       return 'Unable to connect to server. Please check your internet connection.';
@@ -124,7 +159,7 @@ class AuthProvider extends ChangeNotifier {
     if (errorString.contains('Network error')) {
       return 'Network error occurred. Please try again.';
     }
-    
+
     return errorString.isEmpty ? 'An unexpected error occurred' : errorString;
   }
 
@@ -142,6 +177,7 @@ class AuthProvider extends ChangeNotifier {
     await initialization;
     _isLoading = true;
     _errorMessage = null;
+    _fieldErrors = {};
     notifyListeners();
 
     try {
@@ -166,10 +202,13 @@ class AuthProvider extends ChangeNotifier {
 
       await _saveSession(authResponse);
 
+      await _clearSession();
+
       _isLoading = false;
       notifyListeners();
       return true;
     } catch (e) {
+      _fieldErrors = _extractFieldErrors(e);
       _errorMessage = _parseErrorMessage(e);
       _isLoading = false;
       notifyListeners();
@@ -186,10 +225,15 @@ class AuthProvider extends ChangeNotifier {
     int? age,
     String? bio,
     String? experiences,
+    required String governmentIdText,
+    required String faIdText,
+    required XFile governmentDocument,
+    required XFile faDocument,
   }) async {
     await initialization;
     _isLoading = true;
     _errorMessage = null;
+    _fieldErrors = {};
     notifyListeners();
 
     try {
@@ -213,15 +257,82 @@ class AuthProvider extends ChangeNotifier {
 
       await _saveSession(authResponse);
 
+      // Upload both documents first so one failing verification doesn't abort the other
+      final governmentUpload = await _apiService.uploadMediaAttachment(
+        governmentDocument,
+        isRegistration: true,
+      );
+      print('[registerFilmmaker] Government upload completed: ${governmentUpload.url}');
+
+      final faUpload = await _apiService.uploadMediaAttachment(
+        faDocument,
+        isRegistration: true,
+      );
+      print('[registerFilmmaker] FA upload completed: ${faUpload.url}');
+
+      int? governmentVerificationId;
+      int? faVerificationId;
+
+      try {
+        governmentVerificationId = await _apiService.createVerificationDocument(
+          governmentUpload.url,
+          isRegistration: true,
+        );
+        print('[registerFilmmaker] Government verification ID: $governmentVerificationId');
+      } catch (e) {
+        print('[registerFilmmaker] Government verification creation failed: $e');
+      }
+
+      try {
+        faVerificationId = await _apiService.createVerificationDocument(
+          faUpload.url,
+          isRegistration: true,
+        );
+        print('[registerFilmmaker] FA verification ID: $faVerificationId');
+      } catch (e) {
+        print('[registerFilmmaker] FA verification creation failed: $e');
+      }
+
+      await _apiService.updateFilmmakerProfile({
+        'name': (name != null && name.trim().isNotEmpty)
+            ? name.trim()
+            : username,
+        if (age != null) 'age': age,
+        if (bio != null && bio.trim().isNotEmpty) 'bio': bio.trim(),
+        if (experiences != null && experiences.trim().isNotEmpty)
+          'works': experiences.trim(),
+        'governmentIdText': governmentIdText.trim(),
+        'faIdText': faIdText.trim(),
+        if (governmentVerificationId != null)
+          'governmentVerificationId': governmentVerificationId,
+        if (faVerificationId != null) 'faVerificationId': faVerificationId,
+      });
+
+      await _clearSession();
+
       _isLoading = false;
       notifyListeners();
       return true;
     } catch (e) {
+      _fieldErrors = _extractFieldErrors(e);
       _errorMessage = _parseErrorMessage(e);
       _isLoading = false;
       notifyListeners();
       return false;
     }
+  }
+
+  Map<String, String> _extractFieldErrors(Object error) {
+    if (error is ValidationException) {
+      return error.fieldErrors;
+    }
+
+    final errorString = error.toString();
+    if (errorString.startsWith('Exception: Validation failed')) {
+      return const {};
+    }
+
+    return const {};
   }
 
   Future<void> logout() async {
@@ -253,7 +364,10 @@ class AuthProvider extends ChangeNotifier {
     _userRole = authResponse.user.role;
     _isLoggedIn = true;
 
-    await _prefs.setString(AppConfig.userRoleStorageKey, authResponse.user.role);
+    await _prefs.setString(
+      AppConfig.userRoleStorageKey,
+      authResponse.user.role,
+    );
     await _prefs.setString(
       AppConfig.userIdStorageKey,
       authResponse.user.id.toString(),
@@ -274,6 +388,7 @@ class AuthProvider extends ChangeNotifier {
     _userRole = null;
     _isLoggedIn = false;
     _errorMessage = null;
+    _fieldErrors = {};
   }
 
   Future<void> refreshUser() async {
@@ -283,7 +398,10 @@ class AuthProvider extends ChangeNotifier {
       _user = fresh;
       _userRole = fresh.role;
       await _prefs.setString(AppConfig.userRoleStorageKey, _userRole ?? '');
-      await _prefs.setString(AppConfig.userDataStorageKey, jsonEncode(_user!.toJson()));
+      await _prefs.setString(
+        AppConfig.userDataStorageKey,
+        jsonEncode(_user!.toJson()),
+      );
       notifyListeners();
     } catch (_) {
       // ignore errors here

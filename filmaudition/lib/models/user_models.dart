@@ -59,11 +59,7 @@ class AuthResponse {
   final String? refreshToken;
   final User user;
 
-  AuthResponse({
-    required this.token,
-    this.refreshToken,
-    required this.user,
-  });
+  AuthResponse({required this.token, this.refreshToken, required this.user});
 
   factory AuthResponse.fromJson(Map<String, dynamic> json) {
     final data = json['data'] as Map<String, dynamic>?;
@@ -81,16 +77,10 @@ class LoginRequest {
   final String email;
   final String password;
 
-  LoginRequest({
-    required this.email,
-    required this.password,
-  });
+  LoginRequest({required this.email, required this.password});
 
   Map<String, dynamic> toJson() {
-    return {
-      'email': email,
-      'password': password,
-    };
+    return {'email': email, 'password': password};
   }
 }
 
@@ -169,6 +159,63 @@ class RegisterFilmmakerRequest {
   }
 }
 
+class RegisterAdminRequest {
+  final String username;
+  final String email;
+  final String password;
+  final String? phone;
+  final Map<String, dynamic>? socials;
+
+  RegisterAdminRequest({
+    required this.username,
+    required this.email,
+    required this.password,
+    this.phone,
+    this.socials,
+  });
+
+  Map<String, dynamic> toJson() {
+    final Map<String, dynamic> data = {
+      'username': username,
+      'email': email,
+      'password': password,
+      'role': 'ADMIN',
+    };
+
+    if (phone != null) data['phone'] = phone;
+    if (socials != null) data['socials'] = socials;
+
+    return data;
+  }
+}
+
+class UploadedMediaResult {
+  final int mediaId;
+  final String url;
+  final String? type;
+
+  UploadedMediaResult({required this.mediaId, required this.url, this.type});
+
+  factory UploadedMediaResult.fromJson(Map<String, dynamic> json) {
+    return UploadedMediaResult(
+      mediaId: json['mediaId'] as int,
+      url: json['url'] as String,
+      type: json['type'] as String?,
+    );
+  }
+}
+
+class ValidationException implements Exception {
+  final String message;
+  final Map<String, String> fieldErrors;
+
+  ValidationException(this.message, [Map<String, String>? fieldErrors])
+    : fieldErrors = fieldErrors ?? {};
+
+  @override
+  String toString() => message;
+}
+
 class TalentProfile {
   final int id;
   final int userId;
@@ -196,9 +243,9 @@ class TalentProfile {
     final skillsJson = json['skills'];
     final parsedSkills = skillsJson is List
         ? skillsJson
-            .whereType<Map<String, dynamic>>()
-            .map(SkillItem.fromJson)
-            .toList()
+              .whereType<Map<String, dynamic>>()
+              .map(SkillItem.fromJson)
+              .toList()
         : <SkillItem>[];
 
     return TalentProfile(
@@ -233,10 +280,7 @@ class SkillItem {
   final int? skillId;
   final String? skillName;
 
-  SkillItem({
-    this.skillId,
-    this.skillName,
-  });
+  SkillItem({this.skillId, this.skillName});
 
   factory SkillItem.fromJson(Map<String, dynamic> json) {
     return SkillItem(
@@ -246,10 +290,7 @@ class SkillItem {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'skillId': skillId,
-      'skillName': skillName,
-    };
+    return {'skillId': skillId, 'skillName': skillName};
   }
 }
 
