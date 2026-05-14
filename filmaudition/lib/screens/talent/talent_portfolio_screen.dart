@@ -31,7 +31,6 @@ class _TalentPortfolioScreenState extends State<TalentPortfolioScreen> {
       _isLoading = true;
       _errorMessage = null;
     });
-
     try {
       final items = await _apiService.getOwnPortfolio();
       if (!mounted) return;
@@ -51,58 +50,68 @@ class _TalentPortfolioScreenState extends State<TalentPortfolioScreen> {
     }
   }
 
+  String _resolveMediaUrl(String url) {
+    if (url.isEmpty) {
+      return '';
+    }
+
+    return url.startsWith('http') ? url : '${AppConfig.baseUrl}$url';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _errorMessage != null
-                ? _buildErrorState()
-                : _portfolioItems.isEmpty
-            ? Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.photo_library_outlined,
-                      size: 64,
+        child: Builder(builder: (context) {
+          if (_isLoading) return const Center(child: CircularProgressIndicator());
+          if (_errorMessage != null) return _buildErrorState();
+          if (_portfolioItems.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.photo_library_outlined,
+                    size: 64,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: AppTheme.spacing16),
+                  Text(
+                    'No Portfolio Items',
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.spacing8),
+                  Text(
+                    'Add your first portfolio item',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
-                    const SizedBox(height: AppTheme.spacing16),
-                    Text(
-                      'No Portfolio Items',
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: AppTheme.spacing8),
-                    Text(
-                      'Add your first portfolio item',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppTheme.spacing16),
-                    ElevatedButton(
-                      onPressed: () => _showPortfolioForm(),
-                      child: const Text('Add Portfolio Item'),
-                    ),
-                  ],
-                ),
-              )
-            : RefreshIndicator(
-                onRefresh: _loadPortfolio,
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(AppTheme.spacing16),
-                  itemCount: _portfolioItems.length,
-                  itemBuilder: (context, index) {
-                    final item = _portfolioItems[index];
-                    return _buildFeedCard(item);
-                  },
-                ),
+                  ),
+                  const SizedBox(height: AppTheme.spacing16),
+                  ElevatedButton(
+                    onPressed: () => _showPortfolioForm(),
+                    child: const Text('Add Portfolio Item'),
+                  ),
+                ],
               ),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: _loadPortfolio,
+            child: ListView.builder(
+              padding: const EdgeInsets.all(AppTheme.spacing16),
+              itemCount: _portfolioItems.length,
+              itemBuilder: (context, index) {
+                final item = _portfolioItems[index];
+                return _buildFeedCard(item);
+              },
+            ),
+          );
+        }),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showPortfolioForm(),
@@ -198,15 +207,14 @@ class _TalentPortfolioScreenState extends State<TalentPortfolioScreen> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: isUploading
-                            ? null
-                            : () async {
-                                final file = await picker.pickImage(
-                                  source: ImageSource.gallery,
-                                );
-                                if (file == null) return;
-                                setDialogState(() => selectedMedia = file);
-                              },
+                        onPressed: () async {
+                          if (isUploading) return;
+                          final file = await picker.pickImage(
+                            source: ImageSource.gallery,
+                          );
+                          if (file == null) return;
+                          setDialogState(() => selectedMedia = file);
+                        },
                         icon: const Icon(Icons.image_outlined),
                         label: const Text('Image'),
                       ),
@@ -214,15 +222,14 @@ class _TalentPortfolioScreenState extends State<TalentPortfolioScreen> {
                     const SizedBox(width: AppTheme.spacing12),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: isUploading
-                            ? null
-                            : () async {
-                                final file = await picker.pickVideo(
-                                  source: ImageSource.gallery,
-                                );
-                                if (file == null) return;
-                                setDialogState(() => selectedMedia = file);
-                              },
+                        onPressed: () async {
+                          if (isUploading) return;
+                          final file = await picker.pickVideo(
+                            source: ImageSource.gallery,
+                          );
+                          if (file == null) return;
+                          setDialogState(() => selectedMedia = file);
+                        },
                         icon: const Icon(Icons.videocam_outlined),
                         label: const Text('Video'),
                       ),
@@ -260,9 +267,10 @@ class _TalentPortfolioScreenState extends State<TalentPortfolioScreen> {
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: isUploading
-                  ? null
-                  : () => Navigator.of(context).pop(true),
+              onPressed: () {
+                if (isUploading) return;
+                Navigator.of(context).pop(true);
+              },
               child: Text(item == null ? 'Create' : 'Save'),
             ),
           ],
@@ -284,15 +292,14 @@ class _TalentPortfolioScreenState extends State<TalentPortfolioScreen> {
         mediaId = await _apiService.uploadMediaFile(selectedMedia!);
       }
 
+      final desc = descriptionController.text.trim();
+      final roleText = roleController.text.trim();
+
       if (item == null) {
         await _apiService.createPortfolioItem(
           title: title,
-          description: descriptionController.text.trim().isEmpty
-              ? null
-              : descriptionController.text.trim(),
-          role: roleController.text.trim().isEmpty
-              ? null
-              : roleController.text.trim(),
+          description: desc.isEmpty ? null : desc,
+          role: roleText.isEmpty ? null : roleText,
           countAsExperience: countAsExperience,
           mediaId: mediaId,
         );
@@ -300,12 +307,8 @@ class _TalentPortfolioScreenState extends State<TalentPortfolioScreen> {
         await _apiService.updatePortfolioItem(
           id: item.id,
           title: title,
-          description: descriptionController.text.trim().isEmpty
-              ? null
-              : descriptionController.text.trim(),
-          role: roleController.text.trim().isEmpty
-              ? null
-              : roleController.text.trim(),
+          description: desc.isEmpty ? null : desc,
+          role: roleText.isEmpty ? null : roleText,
           countAsExperience: countAsExperience,
           mediaId: mediaId,
         );
@@ -457,6 +460,35 @@ class _TalentPortfolioScreenState extends State<TalentPortfolioScreen> {
       );
     }
 
+    // If mediaUrl is available from backend, use it directly
+    if (item.mediaUrl != null && item.mediaUrl!.isNotEmpty) {
+      final fullUrl = _resolveMediaUrl(item.mediaUrl!);
+      
+      if (item.mediaType != null && item.mediaType!.toLowerCase().startsWith('video')) {
+        return _VideoPreview(url: fullUrl);
+      }
+
+      return GestureDetector(
+        onTap: () => _showImagePreview(fullUrl),
+        child: AspectRatio(
+          aspectRatio: 4 / 5,
+          child: Image.network(
+            fullUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => Container(
+              color: colors.surfaceVariant,
+              child: Icon(
+                Icons.broken_image_outlined,
+                size: 48,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Otherwise, fetch media info via API
     final future = _mediaInfoFutures.putIfAbsent(
       item.mediaId!,
       () => _fetchMediaInfo(item.mediaId!),
@@ -627,21 +659,59 @@ class _VideoPreview extends StatefulWidget {
 }
 
 class _VideoPreviewState extends State<_VideoPreview> {
-  late final VideoPlayerController _controller;
+  VideoPlayerController? _controller;
+  bool _initialized = false;
+  bool _hasError = false;
+  String? _errorMsg;
+
+  Future<void> _initController() async {
+    try {
+      _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+        ..setLooping(true);
+
+      await _controller!.initialize();
+
+      _controller!.addListener(() {
+        final c = _controller!;
+        if (c.value.hasError) {
+          if (mounted) setState(() {
+            _hasError = true;
+            _errorMsg = c.value.errorDescription;
+          });
+        }
+      });
+
+      if (mounted) setState(() => _initialized = true);
+    } catch (e) {
+      if (mounted) setState(() {
+        _hasError = true;
+        _errorMsg = e.toString();
+      });
+    }
+  }
+
+  Future<void> _retry() async {
+    try {
+      setState(() {
+        _hasError = false;
+        _errorMsg = null;
+        _initialized = false;
+      });
+      await _controller?.dispose();
+      _controller = null;
+      await _initController();
+    } catch (_) {}
+  }
 
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
-      ..setLooping(true)
-      ..initialize().then((_) {
-        if (mounted) setState(() {});
-      });
+    _initController();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -649,7 +719,30 @@ class _VideoPreviewState extends State<_VideoPreview> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    if (!_controller.value.isInitialized) {
+    if (_hasError) {
+      return Container(
+        height: 220,
+        width: double.infinity,
+        color: colors.surfaceVariant,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, size: 36, color: colors.onSurface),
+              const SizedBox(height: 8),
+              Text('Preview unavailable', style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 8),
+              if (_errorMsg != null)
+                Text(_errorMsg!, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              ElevatedButton(onPressed: _retry, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!_initialized || _controller == null) {
       return Container(
         height: 220,
         width: double.infinity,
@@ -658,12 +751,14 @@ class _VideoPreviewState extends State<_VideoPreview> {
       );
     }
 
+    final controller = _controller!;
+
     return Stack(
       alignment: Alignment.center,
       children: [
         AspectRatio(
-          aspectRatio: _controller.value.aspectRatio,
-          child: VideoPlayer(_controller),
+          aspectRatio: controller.value.aspectRatio,
+          child: VideoPlayer(controller),
         ),
         Container(
           width: 48,
@@ -674,16 +769,15 @@ class _VideoPreviewState extends State<_VideoPreview> {
           ),
           child: IconButton(
             icon: Icon(
-              _controller.value.isPlaying
-                  ? Icons.pause
-                  : Icons.play_arrow,
+              controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
             ),
             onPressed: () {
+              if (_hasError || !_initialized) return;
               setState(() {
-                if (_controller.value.isPlaying) {
-                  _controller.pause();
+                if (controller.value.isPlaying) {
+                  controller.pause();
                 } else {
-                  _controller.play();
+                  controller.play();
                 }
               });
             },

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../services/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../config/app_theme.dart';
+import 'filmmaker_edit_profile_screen.dart';
 
 class FilmmakerProfileScreen extends StatefulWidget {
   const FilmmakerProfileScreen({super.key});
@@ -89,11 +90,7 @@ class _FilmmakerProfileScreenState extends State<FilmmakerProfileScreen> {
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: () {
-                          _usernameController.text = user?.username ?? '';
-                          _emailController.text = user?.email ?? '';
-                          final bio = user?.socials?['bio'];
-                          _bioController.text = bio is String ? bio : '';
-                          setState(() => _isEditing = true);
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FilmmakerEditProfileScreen()));
                         },
                         child: const Text('Edit Profile'),
                       ),

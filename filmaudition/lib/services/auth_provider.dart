@@ -173,6 +173,8 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     String? phone,
     String? experiences,
+    Map<String, dynamic>? socials,
+    XFile? profilePicture,
   }) async {
     await initialization;
     _isLoading = true;
@@ -191,6 +193,8 @@ class AuthProvider extends ChangeNotifier {
         email: email,
         password: password,
         phone: phone,
+        socials: socials,
+        // profilePictureUrl will be uploaded after registration (if provided)
       );
 
       final authResponse = await _apiService.registerTalent(request);
@@ -201,6 +205,16 @@ class AuthProvider extends ChangeNotifier {
       _isLoggedIn = true;
 
       await _saveSession(authResponse);
+
+      // If profile picture provided, upload it while the temporary session exists
+      if (profilePicture != null) {
+        try {
+          final uploadResult = await _apiService.uploadMediaAttachment(profilePicture, isRegistration: true);
+          await _apiService.updateTalentProfile({'profilePictureUrl': uploadResult.url});
+        } catch (e) {
+          // ignore non-fatal upload errors
+        }
+      }
 
       await _clearSession();
 
@@ -229,6 +243,8 @@ class AuthProvider extends ChangeNotifier {
     required String faIdText,
     required XFile governmentDocument,
     required XFile faDocument,
+    Map<String, dynamic>? socials,
+    XFile? profilePicture,
   }) async {
     await initialization;
     _isLoading = true;
@@ -246,6 +262,8 @@ class AuthProvider extends ChangeNotifier {
         age: age,
         bio: bio,
         experiences: experiences,
+        socials: socials,
+        // profilePictureUrl to be uploaded after registration
       );
 
       final authResponse = await _apiService.registerFilmmaker(request);
@@ -307,6 +325,16 @@ class AuthProvider extends ChangeNotifier {
           'governmentVerificationId': governmentVerificationId,
         if (faVerificationId != null) 'faVerificationId': faVerificationId,
       });
+
+      // Upload profile picture if provided
+      if (profilePicture != null) {
+        try {
+          final uploadResult = await _apiService.uploadMediaAttachment(profilePicture, isRegistration: true);
+          await _apiService.updateFilmmakerProfile({'profilePictureUrl': uploadResult.url});
+        } catch (e) {
+          // ignore
+        }
+      }
 
       await _clearSession();
 

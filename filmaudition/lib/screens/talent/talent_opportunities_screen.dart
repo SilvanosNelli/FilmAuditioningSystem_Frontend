@@ -19,6 +19,8 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
   String? _errorMessage;
   List<Audition> _auditions = [];
   List<ApplicationItem> _applications = [];
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
@@ -30,6 +32,7 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -67,18 +70,56 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
   }
 
   Widget _buildAllOpportunitiesTab() {
-    if (_auditions.isEmpty) {
-      return _buildEmptyState('No active auditions');
+    final filtered = _searchQuery.trim().isEmpty
+        ? _auditions
+        : _auditions
+            .where((a) => a.title.toLowerCase().contains(_searchQuery.toLowerCase()))
+            .toList();
+
+    if (filtered.isEmpty) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(AppTheme.spacing16),
+            child: TextField(
+              controller: _searchController,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search auditions by title',
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v),
+            ),
+          ),
+          Expanded(child: _buildEmptyState('No active auditions')),
+        ],
+      );
     }
 
     return RefreshIndicator(
       onRefresh: _loadData,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(AppTheme.spacing16),
-        itemCount: _auditions.length,
-        itemBuilder: (context, index) {
-          return _buildAuditionCard(_auditions[index]);
-        },
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(AppTheme.spacing16),
+            child: TextField(
+              controller: _searchController,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Search auditions by title',
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(AppTheme.spacing16),
+              itemCount: filtered.length,
+              itemBuilder: (context, index) {
+                return _buildAuditionCard(filtered[index]);
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -150,6 +191,9 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
 
   Widget _buildAuditionCard(Audition audition) {
     final colors = Theme.of(context).colorScheme;
+    final status = _auditionStatus(audition);
+    final alreadyApplied = _applications.any((app) => app.auditionId == audition.auditionId);
+    final disabled = alreadyApplied || status != 'Active';
 
     return Card(
       margin: const EdgeInsets.only(bottom: AppTheme.spacing12),
@@ -164,6 +208,8 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
                     color: colors.onBackground,
               ),
             ),
+            const SizedBox(height: AppTheme.spacing8),
+            _statusChip(status),
             if (audition.role != null && audition.role!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: AppTheme.spacing8),
@@ -184,10 +230,13 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
             const SizedBox(height: AppTheme.spacing12),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => _applyToAudition(audition.auditionId),
-                child: const Text('Apply'),
-              ),
+              child: Builder(builder: (context) {
+                return ElevatedButton(
+                  onPressed: disabled ? null : () => _applyToAudition(audition.auditionId),
+                  style: disabled ? ElevatedButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.onSurface.withOpacity(0.12)) : null,
+                  child: Text(alreadyApplied ? 'Applied' : status == 'Applications Closed' ? 'Closed' : status == 'Ended' ? 'Ended' : 'Apply'),
+                );
+              }),
             ),
           ],
         ),
@@ -195,8 +244,35 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
     );
   }
 
+  Widget _statusChip(String status) {
+    final colors = Theme.of(context).colorScheme;
+    final background = status == 'Ended'
+        ? colors.error.withOpacity(0.12)
+        : status == 'Applications Closed'
+            ? colors.tertiary.withOpacity(0.14)
+            : colors.primary.withOpacity(0.12);
+    final foreground = status == 'Ended'
+        ? colors.error
+        : status == 'Applications Closed'
+            ? colors.tertiary
+            : colors.primary;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacing8, vertical: AppTheme.spacing4),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+        ),
+        child: Text(status, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: foreground)),
+      ),
+    );
+  }
+
   Widget _buildApplicationCard(ApplicationItem application) {
     final colors = Theme.of(context).colorScheme;
+    final canWithdraw = !['REJECTED', 'WITHDRAWN', 'HIRED'].contains(application.status);
 
     return Card(
       margin: const EdgeInsets.only(bottom: AppTheme.spacing12),
@@ -246,10 +322,59 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
                 ),
               ),
             ),
+            if (canWithdraw)
+              Padding(
+                padding: const EdgeInsets.only(top: AppTheme.spacing16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: () => _handleWithdraw(application),
+                    child: const Text('Withdraw'),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _handleWithdraw(ApplicationItem application) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Withdraw Application'),
+        content: Text('Are you sure you want to withdraw from "${application.auditionTitle}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Withdraw'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      await _apiService.withdrawApplication(application.applicationId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Application withdrawn')),
+        );
+        _loadData();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to withdraw: ${e.toString()}')),
+        );
+      }
+    }
   }
 
   Widget _buildEmptyState(String message) {
@@ -308,6 +433,17 @@ class _TalentOpportunitiesScreenState extends State<TalentOpportunitiesScreen>
     } catch (e) {
       _showSnack('Failed to apply: $e');
     }
+  }
+
+  String _auditionStatus(Audition audition) {
+    final end = DateTime.tryParse(audition.endDate);
+    if (end != null && end.isBefore(DateTime.now())) {
+      return 'Ended';
+    }
+    if (audition.applicationsClosed) {
+      return 'Applications Closed';
+    }
+    return 'Active';
   }
 
   void _showSnack(String message) {

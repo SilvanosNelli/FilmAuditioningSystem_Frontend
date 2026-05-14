@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/app_config.dart';
 import '../../services/auth_provider.dart';
+import '../../services/api_service.dart';
 import '../../config/app_theme.dart';
+import 'talent_edit_profile_screen.dart';
 
 class TalentProfileScreen extends StatefulWidget {
   const TalentProfileScreen({super.key});
@@ -12,6 +15,37 @@ class TalentProfileScreen extends StatefulWidget {
 
 class _TalentProfileScreenState extends State<TalentProfileScreen> {
   bool _isEditing = false;
+  final ApiService _api = ApiService();
+  bool _loading = true;
+  String? _profilePictureUrl;
+  Map<String, String> _socials = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() => _loading = true);
+    try {
+      final profile = await _api.getTalentProfile();
+      _profilePictureUrl = profile.profilePictureUrl;
+      final user = context.read<AuthProvider>().user;
+      if (user?.socials != null) _socials = Map<String, String>.from(user!.socials ?? {});
+    } catch (_) {}
+    finally {
+      setState(() => _loading = false);
+    }
+  }
+
+  String? _resolveProfilePictureUrl(String? url) {
+    if (url == null || url.isEmpty) {
+      return null;
+    }
+
+    return url.startsWith('http') ? url : '${AppConfig.baseUrl}$url';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,15 +62,22 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Profile Header
-                  CircleAvatar(
-                    radius: 60,
-                    backgroundColor: AppTheme.primaryColor.withOpacity(0.1),
-                    child: Icon(
-                      Icons.person_outline,
-                      size: 80,
-                      color: AppTheme.primaryColor,
-                    ),
-                  ),
+                  _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : CircleAvatar(
+                          radius: 60,
+                          backgroundColor: AppTheme.primaryColor.withOpacity(0.1),
+                        backgroundImage: _resolveProfilePictureUrl(_profilePictureUrl) != null
+                          ? NetworkImage(_resolveProfilePictureUrl(_profilePictureUrl)!)
+                          : null,
+                        child: _resolveProfilePictureUrl(_profilePictureUrl) == null
+                              ? Icon(
+                                  Icons.person_outline,
+                                  size: 80,
+                                  color: AppTheme.primaryColor,
+                                )
+                              : null,
+                        ),
                   const SizedBox(height: AppTheme.spacing16),
                   Center(
                     child: Text(
@@ -60,7 +101,15 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        onPressed: () => setState(() => _isEditing = true),
+                        onPressed: () async {
+                          final refreshed = await Navigator.of(context).push<bool>(
+                            MaterialPageRoute(builder: (_) => const TalentEditProfileScreen()),
+                          );
+
+                          if (refreshed == true && mounted) {
+                            await _loadProfile();
+                          }
+                        },
                         child: const Text('Edit Profile'),
                       ),
                     )
@@ -107,6 +156,21 @@ class _TalentProfileScreenState extends State<TalentProfileScreen> {
                           const SizedBox(height: AppTheme.spacing12),
                           if (user?.socials != null && user!.socials!['bio'] != null)
                             _buildProfileField('Bio', user.socials!['bio'] as String),
+                          const SizedBox(height: AppTheme.spacing12),
+                          if (_socials.isNotEmpty)
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Socials', style: Theme.of(context).textTheme.titleMedium),
+                                const SizedBox(height: AppTheme.spacing8),
+                                ..._socials.entries.map((e) => ListTile(
+                                      dense: true,
+                                      title: Text(e.key),
+                                      subtitle: Text(e.value),
+                                      leading: const Icon(Icons.link),
+                                    )),
+                              ],
+                            ),
                         ],
                       ),
                     ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../config/app_config.dart';
 import '../../config/app_theme.dart';
 import '../../models/user_models.dart';
 import '../../services/api_service.dart';
@@ -122,8 +123,15 @@ class _FilmmakerTalentsScreenState extends State<FilmmakerTalentsScreen> {
     );
   }
 
+  String? _resolveProfilePictureUrl(String? url) {
+    if (url == null || url.isEmpty) {
+      return null;
+    }
+
+    return url.startsWith('http') ? url : '${AppConfig.baseUrl}$url';
+  }
+
   Widget _buildTalentCard(TalentProfile talent) {
-    final colors = Theme.of(context).colorScheme;
     final name = talent.name?.trim().isNotEmpty == true
         ? talent.name!
         : 'Talent';
@@ -135,16 +143,48 @@ class _FilmmakerTalentsScreenState extends State<FilmmakerTalentsScreen> {
       subtitleParts.add('Age ${talent.age}');
     }
 
+    final latestWork = talent.latestWork?.trim();
+    final profilePictureUrl = _resolveProfilePictureUrl(talent.profilePictureUrl);
+
     return Card(
       margin: const EdgeInsets.only(bottom: AppTheme.spacing12),
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: AppTheme.primaryColor.withOpacity(0.1),
-          child: const Icon(Icons.person_outline),
-        ),
+        leading: profilePictureUrl == null
+            ? CircleAvatar(
+                backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+                child: const Icon(Icons.person_outline),
+              )
+            : CircleAvatar(
+                backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+                child: ClipOval(
+                  child: Image.network(
+                    profilePictureUrl,
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => const Icon(
+                      Icons.person_outline,
+                    ),
+                  ),
+                ),
+              ),
         title: Text(name),
-        subtitle: Text(
-          subtitleParts.isEmpty ? 'Talent profile' : subtitleParts.join(' • '),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              subtitleParts.isEmpty ? 'Talent profile' : subtitleParts.join(' • '),
+            ),
+            if (latestWork != null && latestWork.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  latestWork,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
         ),
         trailing: const Icon(Icons.arrow_forward_ios),
         onTap: () => _openTalentDetail(talent),

@@ -26,6 +26,7 @@ class AppConfig {
   static const String auditionsEndpoint = '/auditions';
   static const String auditionsActiveEndpoint = '/auditions/active';
   static const String auditionsMineEndpoint = '/auditions/my-auditions';
+  static const String filmmakerDashboardStatsEndpoint = '/dashboard/filmmaker/stats';
 
   // Health
   static const String healthEndpoint = '/health';

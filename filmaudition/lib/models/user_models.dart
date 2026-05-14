@@ -94,6 +94,8 @@ class RegisterTalentRequest {
   final String email;
   final String password;
   final String? phone;
+  final Map<String, dynamic>? socials;
+  final String? profilePictureUrl;
 
   RegisterTalentRequest({
     required this.name,
@@ -105,6 +107,8 @@ class RegisterTalentRequest {
     required this.email,
     required this.password,
     this.phone,
+    this.socials,
+    this.profilePictureUrl,
   });
 
   Map<String, dynamic> toJson() {
@@ -118,6 +122,8 @@ class RegisterTalentRequest {
       'email': email,
       'password': password,
       'phone': phone,
+      if (socials != null) 'socials': socials,
+      if (profilePictureUrl != null) 'profilePictureUrl': profilePictureUrl,
       'role': 'TALENT',
     };
   }
@@ -132,6 +138,8 @@ class RegisterFilmmakerRequest {
   final int? age;
   final String? bio;
   final String? experiences; // mapped to works/experiences on backend
+  final Map<String, dynamic>? socials;
+  final String? profilePictureUrl;
 
   RegisterFilmmakerRequest({
     required this.username,
@@ -142,6 +150,8 @@ class RegisterFilmmakerRequest {
     this.age,
     this.bio,
     this.experiences,
+    this.socials,
+    this.profilePictureUrl,
   });
 
   Map<String, dynamic> toJson() {
@@ -150,6 +160,8 @@ class RegisterFilmmakerRequest {
       'email': email,
       'password': password,
       'phone': phone,
+      if (socials != null) 'socials': socials,
+      if (profilePictureUrl != null) 'profilePictureUrl': profilePictureUrl,
       if (name != null) 'name': name,
       if (age != null) 'age': age,
       if (bio != null) 'bio': bio,
@@ -225,6 +237,8 @@ class TalentProfile {
   final String? bio;
   final String? experiences;
   final String? username;
+  final String? profilePictureUrl;
+  final String? latestWork;
   final List<SkillItem> skills;
 
   TalentProfile({
@@ -236,6 +250,8 @@ class TalentProfile {
     this.bio,
     this.experiences,
     this.username,
+    this.profilePictureUrl,
+    this.latestWork,
     this.skills = const [],
   });
 
@@ -257,6 +273,8 @@ class TalentProfile {
       bio: json['bio'] as String?,
       experiences: json['experiences'] as String?,
       username: json['username'] as String?,
+      profilePictureUrl: json['profilePictureUrl'] as String?,
+      latestWork: json['latestWork'] as String?,
       skills: parsedSkills,
     );
   }
@@ -271,6 +289,8 @@ class TalentProfile {
       'gender': gender,
       'experiences': experiences,
       'username': username,
+      'profilePictureUrl': profilePictureUrl,
+      'latestWork': latestWork,
       'skills': skills.map((skill) => skill.toJson()).toList(),
     };
   }
@@ -302,6 +322,8 @@ class PortfolioItem {
   final String? role;
   final bool? countAsExperience;
   final int? mediaId;
+  final String? mediaUrl;
+  final String? mediaType;
 
   PortfolioItem({
     required this.id,
@@ -311,6 +333,8 @@ class PortfolioItem {
     this.role,
     this.countAsExperience,
     this.mediaId,
+    this.mediaUrl,
+    this.mediaType,
   });
 
   factory PortfolioItem.fromJson(Map<String, dynamic> json) {
@@ -322,6 +346,8 @@ class PortfolioItem {
       role: json['role'] as String?,
       countAsExperience: json['countAsExperience'] as bool?,
       mediaId: json['mediaId'] as int?,
+      mediaUrl: json['mediaUrl'] as String?,
+      mediaType: json['mediaType'] as String?,
     );
   }
 
@@ -334,6 +360,8 @@ class PortfolioItem {
       'role': role,
       'countAsExperience': countAsExperience,
       'mediaId': mediaId,
+      'mediaUrl': mediaUrl,
+      'mediaType': mediaType,
     };
   }
 }
@@ -347,6 +375,7 @@ class Audition {
   final String? requirements;
   final String startDate;
   final String endDate;
+  final bool applicationsClosed;
 
   Audition({
     required this.auditionId,
@@ -357,6 +386,7 @@ class Audition {
     this.requirements,
     required this.startDate,
     required this.endDate,
+    this.applicationsClosed = false,
   });
 
   factory Audition.fromJson(Map<String, dynamic> json) {
@@ -369,6 +399,7 @@ class Audition {
       requirements: json['requirements'] as String?,
       startDate: json['startDate'] as String,
       endDate: json['endDate'] as String,
+      applicationsClosed: json['applicationsClosed'] as bool? ?? false,
     );
   }
 
@@ -382,6 +413,7 @@ class Audition {
       'requirements': requirements,
       'startDate': startDate,
       'endDate': endDate,
+      'applicationsClosed': applicationsClosed,
     };
   }
 }
@@ -391,6 +423,13 @@ class ApplicationItem {
   final int auditionId;
   final int talentId;
   final String status;
+  // Optional talent fields when returned for audition owner
+  final String? talentName;
+  final int? talentAge;
+  final String? talentGender;
+  final String? talentBio;
+  final String? talentExperiences;
+  final int? talentUserId;
   final String? auditionTitle;
   final String? auditionRole;
   final String? auditionDescription;
@@ -405,6 +444,12 @@ class ApplicationItem {
     required this.auditionId,
     required this.talentId,
     required this.status,
+    this.talentName,
+    this.talentAge,
+    this.talentGender,
+    this.talentBio,
+    this.talentExperiences,
+    this.talentUserId,
     this.auditionTitle,
     this.auditionRole,
     this.auditionDescription,
@@ -421,6 +466,12 @@ class ApplicationItem {
       auditionId: json['auditionId'] as int,
       talentId: json['talentId'] as int,
       status: json['status'] as String,
+      talentName: json['talentName'] as String?,
+      talentAge: json['talentAge'] as int?,
+      talentGender: json['talentGender'] as String?,
+      talentBio: json['talentBio'] as String?,
+      talentExperiences: json['talentExperiences'] as String?,
+      talentUserId: json['talentUserId'] as int?,
       auditionTitle: json['auditionTitle'] as String?,
       auditionRole: json['auditionRole'] as String?,
       auditionDescription: json['auditionDescription'] as String?,
@@ -445,6 +496,8 @@ class InterviewItem {
   final String? auditionTitle;
   final String? auditionRole;
   final String? filmmakerName;
+  final String? talentName;
+  final String? applicationStatus;
   final int? filmmakerId;
   final int? filmmakerUserId;
 
@@ -460,6 +513,8 @@ class InterviewItem {
     this.auditionTitle,
     this.auditionRole,
     this.filmmakerName,
+    this.talentName,
+    this.applicationStatus,
     this.filmmakerId,
     this.filmmakerUserId,
   });
@@ -477,6 +532,8 @@ class InterviewItem {
       auditionTitle: json['auditionTitle'] as String?,
       auditionRole: json['auditionRole'] as String?,
       filmmakerName: json['filmmakerName'] as String?,
+      talentName: json['talentName'] as String?,
+      applicationStatus: json['applicationStatus'] as String?,
       filmmakerId: json['filmmakerId'] as int?,
       filmmakerUserId: json['filmmakerUserId'] as int?,
     );

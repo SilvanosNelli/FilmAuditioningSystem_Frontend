@@ -119,25 +119,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
       child: Card(
         child: Padding(
           padding: const EdgeInsets.all(AppTheme.spacing20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 40, color: AppTheme.primaryColor),
-              const SizedBox(height: AppTheme.spacing12),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
+          child: SizedBox(
+            width: double.infinity,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 120),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(icon, size: 40, color: AppTheme.primaryColor),
+                  const SizedBox(height: AppTheme.spacing12),
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.spacing8),
+                  Text(
+                    subtitle,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppTheme.spacing8),
-              Text(
-                subtitle,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -167,6 +173,12 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+
+  // Socials and profile picture
+  final Map<String, String> _socials = {};
+  final TextEditingController _socialUrlController = TextEditingController();
+  String? _selectedSocialPlatform;
+  XFile? _profilePicture;
 
   String? _selectedGender;
   final List<String> _worksList = [];
@@ -450,6 +462,70 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
             ),
           ),
         ),
+        const SizedBox(height: AppTheme.spacing16),
+        // Profile picture picker
+        Row(
+          children: [
+            ElevatedButton.icon(
+              onPressed: () async {
+                final picker = ImagePicker();
+                final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+                if (picked != null) setState(() => _profilePicture = picked);
+              },
+              icon: const Icon(Icons.photo_camera),
+              label: const Text('Select Profile Picture'),
+            ),
+            const SizedBox(width: AppTheme.spacing12),
+            if (_profilePicture != null) Text(_profilePicture!.name),
+          ],
+        ),
+        const SizedBox(height: AppTheme.spacing16),
+        // Socials input
+        Text('Socials (optional)', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: AppTheme.spacing8),
+        Row(
+          children: [
+            DropdownButton<String>(
+              hint: const Text('Platform'),
+              value: _selectedSocialPlatform,
+              items: ['YouTube', 'Instagram', 'Website', 'IMDB']
+                  .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                  .toList(),
+              onChanged: (v) => setState(() => _selectedSocialPlatform = v),
+            ),
+            const SizedBox(width: AppTheme.spacing12),
+            Expanded(
+              child: TextField(
+                controller: _socialUrlController,
+                decoration: const InputDecoration(hintText: 'https://'),
+              ),
+            ),
+            const SizedBox(width: AppTheme.spacing8),
+            ElevatedButton(
+              onPressed: () {
+                final platform = _selectedSocialPlatform;
+                final url = _socialUrlController.text.trim();
+                if (platform != null && url.isNotEmpty) {
+                  setState(() {
+                    _socials[platform] = url;
+                    _socialUrlController.clear();
+                    _selectedSocialPlatform = null;
+                  });
+                }
+              },
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTheme.spacing12),
+        Wrap(
+          spacing: AppTheme.spacing8,
+          children: _socials.entries.map((e) {
+            return Chip(label: Text('${e.key}: ${e.value}'), onDeleted: () {
+              setState(() => _socials.remove(e.key));
+            });
+          }).toList(),
+        ),
         const SizedBox(height: AppTheme.spacing8),
         Text(
           'Password requirements: at least 8 characters.',
@@ -526,12 +602,26 @@ class _TalentRegistrationScreenState extends State<TalentRegistrationScreen> {
           username: _usernameController.text,
           email: _emailController.text,
           password: _passwordController.text,
+          socials: _socials.isEmpty ? null : _socials,
+          profilePicture: _profilePicture,
           phone: _phoneController.text.isEmpty ? null : _phoneController.text,
         )
         .then((success) {
           if (!mounted) return;
           if (success) {
-            Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+            showDialog(
+              context: context,
+              builder: (_) => AlertDialog(
+                title: const Text('Registered'),
+                content: const Text("You've been registered — please login using your credentials."),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false),
+                    child: const Text('OK'),
+                  ),
+                ],
+              ),
+            );
           } else {
             _applyServerValidationErrors(authProvider.fieldErrors);
             ScaffoldMessenger.of(context).showSnackBar(
@@ -591,9 +681,13 @@ class _FilmmakerRegistrationScreenState
   bool _obscureConfirm = true;
   final _governmentIdController = TextEditingController();
   final _associationIdController = TextEditingController();
-  final ImagePicker _imagePicker = ImagePicker();
   XFile? _governmentDocument;
   XFile? _associationDocument;
+  // socials and profile picture
+  final Map<String, String> _socials = {};
+  final TextEditingController _socialUrlController = TextEditingController();
+  String? _selectedSocialPlatform;
+  XFile? _profilePicture;
   String? _governmentIdError;
   String? _associationIdError;
   String? _governmentDocumentError;
@@ -949,6 +1043,70 @@ class _FilmmakerRegistrationScreenState
           ),
         ),
         const SizedBox(height: AppTheme.spacing16),
+        // Profile picture picker
+        Row(
+          children: [
+            ElevatedButton.icon(
+              onPressed: () async {
+                final picker = ImagePicker();
+                final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+                if (picked != null) setState(() => _profilePicture = picked);
+              },
+              icon: const Icon(Icons.photo_camera),
+              label: const Text('Select Profile Picture'),
+            ),
+            const SizedBox(width: AppTheme.spacing12),
+            if (_profilePicture != null) Text(_profilePicture!.name),
+          ],
+        ),
+        const SizedBox(height: AppTheme.spacing16),
+        // Socials input
+        Text('Socials (optional)', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: AppTheme.spacing8),
+        Row(
+          children: [
+            DropdownButton<String>(
+              hint: const Text('Platform'),
+              value: _selectedSocialPlatform,
+              items: ['YouTube', 'Instagram', 'Website', 'IMDB']
+                  .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                  .toList(),
+              onChanged: (v) => setState(() => _selectedSocialPlatform = v),
+            ),
+            const SizedBox(width: AppTheme.spacing12),
+            Expanded(
+              child: TextField(
+                controller: _socialUrlController,
+                decoration: const InputDecoration(hintText: 'https://'),
+              ),
+            ),
+            const SizedBox(width: AppTheme.spacing8),
+            ElevatedButton(
+              onPressed: () {
+                final platform = _selectedSocialPlatform;
+                final url = _socialUrlController.text.trim();
+                if (platform != null && url.isNotEmpty) {
+                  setState(() {
+                    _socials[platform] = url;
+                    _socialUrlController.clear();
+                    _selectedSocialPlatform = null;
+                  });
+                }
+              },
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTheme.spacing12),
+        Wrap(
+          spacing: AppTheme.spacing8,
+          children: _socials.entries.map((e) {
+            return Chip(label: Text('${e.key}: ${e.value}'), onDeleted: () {
+              setState(() => _socials.remove(e.key));
+            });
+          }).toList(),
+        ),
+        const SizedBox(height: AppTheme.spacing16),
         TextField(
           controller: _passwordController,
           obscureText: _obscurePassword,
@@ -1080,11 +1238,25 @@ class _FilmmakerRegistrationScreenState
         faIdText: _associationIdController.text.trim(),
         governmentDocument: _governmentDocument!,
         faDocument: _associationDocument!,
+        socials: _socials.isEmpty ? null : _socials,
+        profilePicture: _profilePicture,
       );
 
       if (!mounted) return;
       if (success) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+        showDialog(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Registered'),
+            content: const Text('You have been registered. Your filmmaker account will be reviewed by an administrator — please wait for approval and then login.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
       } else {
         _applyServerValidationErrors(authProvider.fieldErrors);
         ScaffoldMessenger.of(context).showSnackBar(

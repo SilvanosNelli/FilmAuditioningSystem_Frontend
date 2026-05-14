@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_provider.dart';
+import '../../services/api_service.dart';
 import '../../config/app_theme.dart';
 import 'talent_portfolio_screen.dart';
 import 'talent_opportunities_screen.dart';
@@ -105,10 +106,69 @@ class _TalentHomeScreenState extends State<TalentHomeScreen> {
   }
 }
 
-class _TalentDashboardTab extends StatelessWidget {
+class _TalentDashboardTab extends StatefulWidget {
   final ValueChanged<int> onNavigate;
 
   const _TalentDashboardTab({required this.onNavigate});
+
+  @override
+  State<_TalentDashboardTab> createState() => _TalentDashboardTabState();
+}
+
+class _TalentDashboardTabState extends State<_TalentDashboardTab> {
+  final ApiService _api = ApiService();
+  int _portfolioCount = 0;
+  int _activeApplications = 0;
+  int _interviews = 0;
+  int _shortlisted = 0;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final portfolioItems = await _api.getOwnPortfolio();
+      final applications = await _api.getOwnApplications();
+      final interviews = await _api.getOwnInterviews();
+
+      if (!mounted) return;
+
+      int activeAppCount = 0;
+      int shortlistedCount = 0;
+
+      for (final app in applications) {
+        if (app.status == 'APPLIED') {
+          activeAppCount++;
+        } else if (app.status == 'SHORTLISTED') {
+          shortlistedCount++;
+        }
+      }
+
+      setState(() {
+        _portfolioCount = portfolioItems.length;
+        _activeApplications = activeAppCount;
+        _interviews = interviews.length;
+        _shortlisted = shortlistedCount;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -145,49 +205,76 @@ class _TalentDashboardTab extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppTheme.spacing24),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      title: 'Portfolio Items',
-                      value: '0',
-                      icon: Icons.photo_library_outlined,
-                    ),
+              if (_loading)
+                const Center(child: CircularProgressIndicator())
+              else if (_error != null)
+                Container(
+                  padding: const EdgeInsets.all(AppTheme.spacing12),
+                  decoration: BoxDecoration(
+                    color: colors.error.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                   ),
-                  const SizedBox(width: AppTheme.spacing12),
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      title: 'Active Applications',
-                      value: '0',
-                      icon: Icons.assignment_outlined,
-                    ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.error_outline, color: colors.error),
+                      const SizedBox(width: AppTheme.spacing12),
+                      Expanded(
+                        child: Text(
+                          'Failed to load stats',
+                          style: TextStyle(color: colors.error),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: AppTheme.spacing12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      title: 'Interviews',
-                      value: '0',
-                      icon: Icons.calendar_today_outlined,
+                )
+              else
+                Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildStatCard(
+                            context,
+                            title: 'Portfolio Items',
+                            value: '$_portfolioCount',
+                            icon: Icons.photo_library_outlined,
+                          ),
+                        ),
+                        const SizedBox(width: AppTheme.spacing12),
+                        Expanded(
+                          child: _buildStatCard(
+                            context,
+                            title: 'Active Applications',
+                            value: '$_activeApplications',
+                            icon: Icons.assignment_outlined,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: AppTheme.spacing12),
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      title: 'Shortlisted',
-                      value: '0',
-                      icon: Icons.star_outline,
+                    const SizedBox(height: AppTheme.spacing12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildStatCard(
+                            context,
+                            title: 'Interviews',
+                            value: '$_interviews',
+                            icon: Icons.calendar_today_outlined,
+                          ),
+                        ),
+                        const SizedBox(width: AppTheme.spacing12),
+                        Expanded(
+                          child: _buildStatCard(
+                            context,
+                            title: 'Shortlisted',
+                            value: '$_shortlisted',
+                            icon: Icons.star_outline,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               const SizedBox(height: AppTheme.spacing24),
               Text(
                 'Quick Actions',
@@ -209,28 +296,28 @@ class _TalentDashboardTab extends StatelessWidget {
                     title: 'Portfolio',
                     subtitle: 'Upload and manage work',
                     icon: Icons.photo_library_outlined,
-                    onTap: () => onNavigate(1),
+                    onTap: () => widget.onNavigate(1),
                   ),
                   _buildActionCard(
                     context,
                     title: 'Opportunities',
                     subtitle: 'Browse open auditions',
                     icon: Icons.search,
-                    onTap: () => onNavigate(2),
+                    onTap: () => widget.onNavigate(2),
                   ),
                   _buildActionCard(
                     context,
                     title: 'Interviews',
                     subtitle: 'View interview schedule',
                     icon: Icons.calendar_today_outlined,
-                    onTap: () => onNavigate(3),
+                    onTap: () => widget.onNavigate(3),
                   ),
                   _buildActionCard(
                     context,
                     title: 'Profile',
                     subtitle: 'Edit personal details',
                     icon: Icons.person_outline,
-                    onTap: () => onNavigate(4),
+                    onTap: () => widget.onNavigate(4),
                   ),
                 ],
               ),

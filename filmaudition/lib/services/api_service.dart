@@ -117,7 +117,14 @@ class ApiService {
         _throwRegistrationException(response.data, 'Registration failed');
       }
     } on DioException catch (e) {
-      throw Exception('Network error: ${e.message}');
+      // Friendly message for connectivity issues
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.unknown) {
+        throw Exception('Unable to reach the server. Please check your internet connection or try again later.');
+      }
+
+      throw Exception(_extractDioMessage(e, 'Network error during registration'));
     }
   }
 
@@ -138,7 +145,13 @@ class ApiService {
         _throwRegistrationException(response.data, 'Registration failed');
       }
     } on DioException catch (e) {
-      throw Exception('Network error: ${e.message}');
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.unknown) {
+        throw Exception('Unable to reach the server. Please check your internet connection or try again later.');
+      }
+
+      throw Exception(_extractDioMessage(e, 'Network error during registration'));
     }
   }
 
@@ -345,6 +358,23 @@ class ApiService {
     }
   }
 
+  Future<void> updateTalentProfile(Map<String, dynamic> data) async {
+    try {
+      final response = await _dio.put(
+        AppConfig.talentProfilesEndpoint,
+        data: data,
+      );
+
+      if (response.statusCode == 200) {
+        return;
+      }
+
+      throw Exception('Failed to update talent profile');
+    } on DioException catch (e) {
+      throw Exception('Network error: ${e.message}');
+    }
+  }
+
   Future<List<TalentProfile>> getTalents({String? search}) async {
     try {
       final response = await _dio.get(
@@ -511,9 +541,16 @@ class ApiService {
 
       if (response.statusCode == 200) {
         final data = response.data['data'] as Map<String, dynamic>;
+        String url = data['url'] as String? ?? '';
+        
+        // Convert relative URLs to full URLs
+        if (url.isNotEmpty && !url.startsWith('http')) {
+          url = '${AppConfig.baseUrl}$url';
+        }
+        
         return {
           'mediaId': data['mediaId'],
-          'url': data['url'],
+          'url': url,
           'type': data['type'],
         };
       } else {
@@ -567,6 +604,126 @@ class ApiService {
     }
   }
 
+  Future<Audition> getAuditionById(int auditionId) async {
+    try {
+      final response = await _dio.get('${AppConfig.auditionsEndpoint}/$auditionId');
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        return Audition.fromJson(data['audition'] as Map<String, dynamic>);
+      } else {
+        throw Exception('Failed to fetch audition');
+      }
+    } on DioException catch (e) {
+      throw Exception('Network error: ${e.message}');
+    }
+  }
+
+  Future<Map<String, int>> getFilmmakerDashboardStats() async {
+    try {
+      final response = await _dio.get(AppConfig.filmmakerDashboardStatsEndpoint);
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        final stats = data['stats'] as Map<String, dynamic>;
+        return {
+          'activeAuditions': (stats['activeAuditions'] as num?)?.toInt() ?? 0,
+          'applications': (stats['applications'] as num?)?.toInt() ?? 0,
+          'interviews': (stats['interviews'] as num?)?.toInt() ?? 0,
+          'shortlisted': (stats['shortlisted'] as num?)?.toInt() ?? 0,
+        };
+      }
+
+      final message = response.data is Map<String, dynamic>
+          ? (response.data['message'] ?? 'Failed to fetch dashboard stats')
+          : 'Failed to fetch dashboard stats';
+      throw Exception(message);
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while loading dashboard stats');
+    }
+  }
+
+  Future<List<ApplicationItem>> getAuditionApplications(int auditionId) async {
+    try {
+      final response = await _dio.get('/auditions/$auditionId/applications');
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        final List<dynamic> applications = data['applications'] as List<dynamic>;
+        return applications
+            .map((e) => ApplicationItem.fromJson(e as Map<String, dynamic>))
+            .toList();
+      } else {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to fetch applications')
+            : 'Failed to fetch applications';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while loading applications');
+    }
+  }
+
+  Future<void> shortlistApplication(int applicationId) async {
+    try {
+      final response = await _dio.put('/applications/$applicationId/shortlist');
+      if (response.statusCode != 200) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to shortlist application')
+            : 'Failed to shortlist application';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while shortlisting application');
+    }
+  }
+
+  Future<void> rejectApplication(int applicationId) async {
+    try {
+      final response = await _dio.put('/applications/$applicationId/reject');
+      if (response.statusCode != 200) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to reject application')
+            : 'Failed to reject application';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while rejecting application');
+    }
+  }
+
+  Future<void> scheduleInterview(int applicationId, String interviewDate, {String? interviewLink}) async {
+    try {
+      final response = await _dio.post('/applications/$applicationId/interview', data: {
+        'interviewDate': interviewDate,
+        if (interviewLink != null) 'interviewLink': interviewLink,
+      });
+      if (response.statusCode != 201 && response.statusCode != 200) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to schedule interview')
+            : 'Failed to schedule interview';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while scheduling interview');
+    }
+  }
+
   Future<Audition> createAudition({
     required String title,
     required String startDate,
@@ -574,6 +731,7 @@ class ApiService {
     String? description,
     String? role,
     String? requirements,
+    bool? applicationsClosed,
   }) async {
     try {
       final response = await _dio.post(
@@ -587,6 +745,7 @@ class ApiService {
           if (role != null && role.isNotEmpty) 'role': role,
           if (requirements != null && requirements.isNotEmpty)
             'requirements': requirements,
+          if (applicationsClosed != null) 'applicationsClosed': applicationsClosed,
         },
       );
 
@@ -604,6 +763,64 @@ class ApiService {
           ? (e.response?.data['message'] ?? e.message)
           : e.message;
       throw Exception(message ?? 'Network error while creating audition');
+    }
+  }
+
+  Future<Audition> updateAudition({
+    required int id,
+    String? title,
+    String? startDate,
+    String? endDate,
+    String? description,
+    String? role,
+    String? requirements,
+    bool? applicationsClosed,
+  }) async {
+    try {
+      final response = await _dio.put(
+        '${AppConfig.auditionsEndpoint}/$id',
+        data: {
+          if (title != null && title.isNotEmpty) 'title': title,
+          if (startDate != null && startDate.isNotEmpty) 'startDate': startDate,
+          if (endDate != null && endDate.isNotEmpty) 'endDate': endDate,
+          if (description != null && description.isNotEmpty) 'description': description,
+          if (role != null && role.isNotEmpty) 'role': role,
+          if (requirements != null && requirements.isNotEmpty) 'requirements': requirements,
+          if (applicationsClosed != null) 'applicationsClosed': applicationsClosed,
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        return Audition.fromJson(data['audition'] as Map<String, dynamic>);
+      }
+
+      final message = response.data is Map<String, dynamic>
+          ? (response.data['message'] ?? 'Failed to update audition')
+          : 'Failed to update audition';
+      throw Exception(message);
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while updating audition');
+    }
+  }
+
+  Future<void> deleteAudition(int id) async {
+    try {
+      final response = await _dio.delete('${AppConfig.auditionsEndpoint}/$id');
+      if (response.statusCode != 200) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to delete audition')
+            : 'Failed to delete audition';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while deleting audition');
     }
   }
 
@@ -638,6 +855,26 @@ class ApiService {
     }
   }
 
+  Future<void> withdrawApplication(int applicationId) async {
+    try {
+      final response = await _dio.put(
+        '${AppConfig.applicationsEndpoint}/$applicationId/withdraw',
+      );
+
+      if (response.statusCode != 200) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to withdraw application')
+            : 'Failed to withdraw application';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error: ${e.message}');
+    }
+  }
+
   Future<List<InterviewItem>> getOwnInterviews() async {
     try {
       final response = await _dio.get(AppConfig.interviewsEndpoint);
@@ -659,6 +896,177 @@ class ApiService {
           ? (e.response?.data['message'] ?? e.message)
           : e.message;
       throw Exception(message ?? 'Network error while loading interviews');
+    }
+  }
+
+  Future<InterviewItem> getInterviewById(int interviewId) async {
+    try {
+      final response = await _dio.get('${AppConfig.interviewsEndpoint}/$interviewId');
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        return InterviewItem.fromJson(data['interview'] as Map<String, dynamic>);
+      } else {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to fetch interview')
+            : 'Failed to fetch interview';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while loading interview');
+    }
+  }
+
+  Future<void> acceptInterview(int interviewId) async {
+    try {
+      final response = await _dio.put(
+        '${AppConfig.interviewsEndpoint}/$interviewId/accept',
+      );
+
+      if (response.statusCode != 200) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to accept interview')
+            : 'Failed to accept interview';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while accepting interview');
+    }
+  }
+
+  Future<void> completeInterview(int interviewId, String outcome) async {
+    try {
+      final response = await _dio.put(
+        '${AppConfig.interviewsEndpoint}/$interviewId/complete',
+        data: {'outcome': outcome},
+      );
+
+      if (response.statusCode != 200) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to complete interview')
+            : 'Failed to complete interview';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while completing interview');
+    }
+  }
+
+  // Skills endpoints
+  Future<List<Map<String, dynamic>>> getAllSkills() async {
+    try {
+      final response = await _dio.get('/skills');
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        final List<dynamic> skillsList = data['skills'] as List<dynamic>;
+        return skillsList.whereType<Map<String, dynamic>>().toList();
+      } else {
+        throw Exception('Failed to fetch skills');
+      }
+    } on DioException catch (e) {
+      throw Exception(e.message ?? 'Network error while loading skills');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getTalentSkills() async {
+    try {
+      final response = await _dio.get('/skills/my-skills');
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        final List<dynamic> skillsList = data['skills'] as List<dynamic>;
+        return skillsList.whereType<Map<String, dynamic>>().toList();
+      } else {
+        throw Exception('Failed to fetch talent skills');
+      }
+    } on DioException catch (e) {
+      throw Exception(e.message ?? 'Network error while loading talent skills');
+    }
+  }
+
+  Future<void> addSkillToTalent(int skillId) async {
+    try {
+      final response = await _dio.post(
+        '/skills/my-skills',
+        data: {'skillId': skillId},
+      );
+
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to add skill')
+            : 'Failed to add skill';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while adding skill');
+    }
+  }
+
+  Future<void> removeSkillFromTalent(int skillId) async {
+    try {
+      final response = await _dio.delete('/skills/my-skills/$skillId');
+
+      if (response.statusCode != 200) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to remove skill')
+            : 'Failed to remove skill';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while removing skill');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> searchSkills(String query) async {
+    try {
+      final response = await _dio.get('/skills/search', queryParameters: {'q': query});
+
+      if (response.statusCode == 200) {
+        final data = response.data['data'] as Map<String, dynamic>;
+        final List<dynamic> skillsList = data['skills'] as List<dynamic>;
+        return skillsList.whereType<Map<String, dynamic>>().toList();
+      } else {
+        throw Exception('Failed to search skills');
+      }
+    } on DioException catch (e) {
+      throw Exception(e.message ?? 'Network error while searching skills');
+    }
+  }
+
+  Future<void> addSkillToTalentByName(String skillName) async {
+    try {
+      final response = await _dio.post(
+        '/skills/my-skills/add-by-name',
+        data: {'skillName': skillName},
+      );
+
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        final message = response.data is Map<String, dynamic>
+            ? (response.data['message'] ?? 'Failed to add skill')
+            : 'Failed to add skill';
+        throw Exception(message);
+      }
+    } on DioException catch (e) {
+      final message = e.response?.data is Map<String, dynamic>
+          ? (e.response?.data['message'] ?? e.message)
+          : e.message;
+      throw Exception(message ?? 'Network error while adding skill');
     }
   }
 

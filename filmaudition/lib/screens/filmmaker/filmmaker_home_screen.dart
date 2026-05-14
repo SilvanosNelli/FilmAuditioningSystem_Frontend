@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/auth_provider.dart';
+import '../../services/api_service.dart';
 import '../../config/app_theme.dart';
 import 'filmmaker_talents_screen.dart';
 import 'filmmaker_opportunities_screen.dart';
@@ -98,10 +99,48 @@ class _FilmmakerHomeScreenState extends State<FilmmakerHomeScreen> {
   }
 }
 
-class _FilmmakerDashboardTab extends StatelessWidget {
+class _FilmmakerDashboardTab extends StatefulWidget {
   final ValueChanged<int> onNavigate;
 
   const _FilmmakerDashboardTab({required this.onNavigate});
+
+  @override
+  State<_FilmmakerDashboardTab> createState() => _FilmmakerDashboardTabState();
+}
+
+class _FilmmakerDashboardTabState extends State<_FilmmakerDashboardTab> {
+  final ApiService _api = ApiService();
+  bool _loading = true;
+  String? _error;
+  int _activeAuditions = 0;
+  int _applications = 0;
+  int _interviews = 0;
+  int _shortlisted = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final stats = await _api.getFilmmakerDashboardStats();
+
+      if (!mounted) return;
+      setState(() {
+        _activeAuditions = stats['activeAuditions'] ?? 0;
+        _applications = stats['applications'] ?? 0;
+        _interviews = stats['interviews'] ?? 0;
+        _shortlisted = stats['shortlisted'] ?? 0;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,73 +153,94 @@ class _FilmmakerDashboardTab extends StatelessWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
-            onPressed: () => _handleLogout(context),
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Sign Out'),
+                  content: const Text('Are you sure you want to sign out?'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                    TextButton(onPressed: () {
+                      Navigator.pop(context);
+                      context.read<AuthProvider>().logout();
+                      Navigator.of(context).pushReplacementNamed('/login');
+                    }, child: const Text('Sign Out')),
+                  ],
+                ),
+              );
+            },
           ),
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppTheme.spacing16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Welcome back',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: colors.onBackground,
-                ),
-              ),
-              const SizedBox(height: AppTheme.spacing8),
-              Text(
-                'Manage auditions and track talent',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: AppTheme.spacing24),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      title: 'Active Auditions',
-                      value: '0',
-                      icon: Icons.event_outlined,
-                    ),
-                  ),
-                  const SizedBox(width: AppTheme.spacing12),
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      title: 'Applications',
-                      value: '0',
-                      icon: Icons.assignment_outlined,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppTheme.spacing12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      title: 'Interviews',
-                      value: '0',
-                      icon: Icons.calendar_today_outlined,
-                    ),
-                  ),
-                  const SizedBox(width: AppTheme.spacing12),
-                  Expanded(
-                    child: _buildStatCard(
-                      context,
-                      title: 'Shortlisted',
-                      value: '0',
-                      icon: Icons.star_outline,
-                    ),
-                  ),
-                ],
-              ),
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+                ? Center(child: Text(_error!))
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppTheme.spacing16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Welcome back',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                color: colors.onBackground,
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.spacing8),
+                        Text(
+                          'Manage auditions and track talent',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.spacing24),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildStatCard(
+                                context,
+                                title: 'Active Auditions',
+                                value: '$_activeAuditions',
+                                icon: Icons.event_outlined,
+                              ),
+                            ),
+                            const SizedBox(width: AppTheme.spacing12),
+                            Expanded(
+                              child: _buildStatCard(
+                                context,
+                                title: 'Applications',
+                                value: '$_applications',
+                                icon: Icons.assignment_outlined,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppTheme.spacing12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildStatCard(
+                                context,
+                                title: 'Interviews',
+                                value: '$_interviews',
+                                icon: Icons.calendar_today_outlined,
+                              ),
+                            ),
+                            const SizedBox(width: AppTheme.spacing12),
+                            Expanded(
+                              child: _buildStatCard(
+                                context,
+                                title: 'Shortlisted',
+                                value: '$_shortlisted',
+                                icon: Icons.star_outline,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppTheme.spacing24),
               const SizedBox(height: AppTheme.spacing24),
               Text(
                 'Quick Actions',
@@ -202,28 +262,28 @@ class _FilmmakerDashboardTab extends StatelessWidget {
                     title: 'Talents',
                     subtitle: 'Browse talent profiles',
                     icon: Icons.people_outline,
-                    onTap: () => onNavigate(1),
+                        onTap: () => widget.onNavigate(1),
                   ),
                   _buildActionCard(
                     context,
                     title: 'Opportunities',
                     subtitle: 'Create and manage auditions',
                     icon: Icons.event_outlined,
-                    onTap: () => onNavigate(2),
+                    onTap: () => widget.onNavigate(2),
                   ),
                   _buildActionCard(
                     context,
                     title: 'Interviews',
                     subtitle: 'Schedule and track interviews',
                     icon: Icons.calendar_today_outlined,
-                    onTap: () => onNavigate(3),
+                    onTap: () => widget.onNavigate(3),
                   ),
                   _buildActionCard(
                     context,
                     title: 'Profile',
                     subtitle: 'Update company details',
                     icon: Icons.person_outline,
-                    onTap: () => onNavigate(4),
+                    onTap: () => widget.onNavigate(4),
                   ),
                 ],
               ),
@@ -317,27 +377,5 @@ class _FilmmakerDashboardTab extends StatelessWidget {
     );
   }
 
-  void _handleLogout(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sign Out'),
-        content: const Text('Are you sure you want to sign out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              context.read<AuthProvider>().logout();
-              Navigator.of(context).pushReplacementNamed('/login');
-            },
-            child: const Text('Sign Out'),
-          ),
-        ],
-      ),
-    );
-  }
+  // Logout handled inline in the AppBar to simplify control flow
 }

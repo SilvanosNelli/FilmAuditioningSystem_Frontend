@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import '../../models/user_models.dart';
 import '../../services/api_service.dart';
+import 'interview_detail_screen.dart';
 
 class TalentInterviewsScreen extends StatefulWidget {
   const TalentInterviewsScreen({super.key});
@@ -155,64 +156,73 @@ class _TalentInterviewsScreenState extends State<TalentInterviewsScreen>
   Widget _buildInterviewCard(InterviewItem item) {
     final colors = Theme.of(context).colorScheme;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppTheme.spacing12),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacing16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              item.auditionTitle ?? 'Interview',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: colors.onBackground,
-              ),
-            ),
-            if (item.auditionRole != null && item.auditionRole!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: AppTheme.spacing8),
-                child: Text(
-                  item.auditionRole!,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                  ),
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => InterviewDetailScreen(interviewId: item.interviewId),
+          ),
+        );
+      },
+      child: Card(
+        margin: const EdgeInsets.only(bottom: AppTheme.spacing12),
+        child: Padding(
+          padding: const EdgeInsets.all(AppTheme.spacing16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.auditionTitle ?? 'Interview',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: colors.onBackground,
                 ),
               ),
-            const SizedBox(height: AppTheme.spacing8),
-            Text(
-              item.interviewDate,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-              ),
-            ),
-            if (item.filmmakerName != null)
-              Padding(
-                padding: const EdgeInsets.only(top: AppTheme.spacing8),
-                child: Text(
-                  item.filmmakerName!,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+              if (item.auditionRole != null && item.auditionRole!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppTheme.spacing8),
+                  child: Text(
+                    item.auditionRole!,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-            const SizedBox(height: AppTheme.spacing12),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTheme.spacing8,
-                vertical: AppTheme.spacing4,
-              ),
-              decoration: BoxDecoration(
-                color: colors.secondary.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-              ),
-              child: Text(
-                item.status,
+              const SizedBox(height: AppTheme.spacing8),
+              Text(
+                item.interviewDate,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colors.secondary,
+                      color: colors.onSurfaceVariant,
                 ),
               ),
-            ),
-          ],
+              if (item.filmmakerName != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppTheme.spacing8),
+                  child: Text(
+                    item.filmmakerName!,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: AppTheme.spacing12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.spacing8,
+                  vertical: AppTheme.spacing4,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.secondary.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                ),
+                child: Text(
+                  item.status,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: colors.secondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

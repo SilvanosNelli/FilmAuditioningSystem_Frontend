@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
-import '../../config/app_config.dart';
 import '../../config/app_theme.dart';
+import '../../config/app_config.dart';
 import '../../models/user_models.dart';
 import '../../services/api_service.dart';
 
@@ -115,17 +115,46 @@ class _FilmmakerTalentDetailScreenState
       subtitleParts.add('Age ${profile.age}');
     }
 
+    String? _resolveProfilePictureUrl(String? url) {
+      if (url == null || url.isEmpty) return null;
+      return url.startsWith('http') ? url : '${AppConfig.baseUrl}$url';
+    }
+
+    final picUrl = _resolveProfilePictureUrl(profile.profilePictureUrl);
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppTheme.spacing16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CircleAvatar(
-              radius: 28,
-              backgroundColor: colors.primary.withOpacity(0.12),
-              child: Icon(Icons.person_outline, color: colors.primary),
-            ),
+            if (picUrl == null)
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: colors.primary.withOpacity(0.12),
+                child: Icon(Icons.person_outline, color: colors.primary),
+              )
+            else
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.primary.withOpacity(0.12),
+                ),
+                child: ClipOval(
+                  child: Image.network(
+                    picUrl,
+                    fit: BoxFit.cover,
+                    width: 56,
+                    height: 56,
+                    errorBuilder: (context, error, stackTrace) => Icon(
+                      Icons.person_outline,
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+              ),
             const SizedBox(width: AppTheme.spacing12),
             Expanded(
               child: Column(
@@ -180,7 +209,31 @@ class _FilmmakerTalentDetailScreenState
                     color: colors.onSurfaceVariant,
                   ),
             ),
-            if (profile.experiences != null &&
+            if (_portfolio.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: AppTheme.spacing12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: _portfolio.map((item) {
+                    final role = item.role?.trim();
+                    final title = item.title.trim();
+                    final text = [
+                      if (role != null && role.isNotEmpty) 'As $role',
+                      if (title.isNotEmpty) 'in $title',
+                    ].join(' ');
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppTheme.spacing8),
+                      child: Text(
+                        text.isEmpty ? item.title : '$text.',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              )
+            else if (profile.experiences != null &&
                 profile.experiences!.trim().isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: AppTheme.spacing12),
@@ -453,11 +506,11 @@ class _FilmmakerTalentDetailScreenState
   Future<_MediaInfo?> _fetchMediaInfo(int mediaId) async {
     try {
       final data = await _apiService.getMediaById(mediaId);
-      final path = data['url'] as String?;
+      final url = data['url'] as String?;
       final type = data['type'] as String? ?? '';
-      if (path == null) return null;
+      if (url == null || url.isEmpty) return null;
       return _MediaInfo(
-        url: '${AppConfig.baseUrl}$path',
+        url: url,
         type: type,
       );
     } catch (_) {
@@ -573,21 +626,59 @@ class _VideoPreview extends StatefulWidget {
 }
 
 class _VideoPreviewState extends State<_VideoPreview> {
-  late final VideoPlayerController _controller;
+  VideoPlayerController? _controller;
+  bool _initialized = false;
+  bool _hasError = false;
+  String? _errorMsg;
+
+  Future<void> _initController() async {
+    try {
+      _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
+        ..setLooping(true);
+
+      await _controller!.initialize();
+
+      _controller!.addListener(() {
+        final c = _controller!;
+        if (c.value.hasError) {
+          if (mounted) setState(() {
+            _hasError = true;
+            _errorMsg = c.value.errorDescription;
+          });
+        }
+      });
+
+      if (mounted) setState(() => _initialized = true);
+    } catch (e) {
+      if (mounted) setState(() {
+        _hasError = true;
+        _errorMsg = e.toString();
+      });
+    }
+  }
+
+  Future<void> _retry() async {
+    try {
+      setState(() {
+        _hasError = false;
+        _errorMsg = null;
+        _initialized = false;
+      });
+      await _controller?.dispose();
+      _controller = null;
+      await _initController();
+    } catch (_) {}
+  }
 
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url))
-      ..setLooping(true)
-      ..initialize().then((_) {
-        if (mounted) setState(() {});
-      });
+    _initController();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -595,7 +686,30 @@ class _VideoPreviewState extends State<_VideoPreview> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    if (!_controller.value.isInitialized) {
+    if (_hasError) {
+      return Container(
+        height: 220,
+        width: double.infinity,
+        color: colors.surfaceVariant,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, size: 36, color: colors.onSurface),
+              const SizedBox(height: 8),
+              Text('Preview unavailable', style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 8),
+              if (_errorMsg != null)
+                Text(_errorMsg!, style: Theme.of(context).textTheme.bodySmall, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              ElevatedButton(onPressed: _retry, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!_initialized || _controller == null) {
       return Container(
         height: 220,
         width: double.infinity,
@@ -604,12 +718,14 @@ class _VideoPreviewState extends State<_VideoPreview> {
       );
     }
 
+    final controller = _controller!;
+
     return Stack(
       alignment: Alignment.center,
       children: [
         AspectRatio(
-          aspectRatio: _controller.value.aspectRatio,
-          child: VideoPlayer(_controller),
+          aspectRatio: controller.value.aspectRatio,
+          child: VideoPlayer(controller),
         ),
         Container(
           width: 48,
@@ -619,15 +735,14 @@ class _VideoPreviewState extends State<_VideoPreview> {
             shape: BoxShape.circle,
           ),
           child: IconButton(
-            icon: Icon(
-              _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
-            ),
+            icon: Icon(controller.value.isPlaying ? Icons.pause : Icons.play_arrow),
             onPressed: () {
+              if (_hasError || !_initialized) return;
               setState(() {
-                if (_controller.value.isPlaying) {
-                  _controller.pause();
+                if (controller.value.isPlaying) {
+                  controller.pause();
                 } else {
-                  _controller.play();
+                  controller.play();
                 }
               });
             },

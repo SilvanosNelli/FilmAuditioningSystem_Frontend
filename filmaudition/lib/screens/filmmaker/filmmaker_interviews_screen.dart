@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import '../../models/user_models.dart';
 import '../../services/api_service.dart';
+import 'filmmaker_interview_detail_screen.dart';
+import 'package:intl/intl.dart';
 
 class FilmmakerInterviewsScreen extends StatefulWidget {
   const FilmmakerInterviewsScreen({super.key});
@@ -74,7 +76,12 @@ class _FilmmakerInterviewsScreenState extends State<FilmmakerInterviewsScreen>
       child: ListView.builder(
         padding: const EdgeInsets.all(AppTheme.spacing16),
         itemCount: scheduled.length,
-        itemBuilder: (context, index) => _buildInterviewCard(scheduled[index]),
+        itemBuilder: (context, index) => GestureDetector(
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FilmmakerInterviewDetailScreen(interviewId: scheduled[index].interviewId))).then((v) {
+            if (v == true) _loadInterviews();
+          }),
+          child: _buildInterviewCard(scheduled[index]),
+        ),
       ),
     );
   }
@@ -98,7 +105,7 @@ class _FilmmakerInterviewsScreenState extends State<FilmmakerInterviewsScreen>
 
   Widget _buildSelectedTab() {
     final selected = _interviews
-        .where((item) => item.status.toUpperCase() == 'ACCEPTED')
+        .where((item) => item.applicationStatus?.toUpperCase() == 'HIRED')
         .toList();
 
     if (selected.isEmpty) return _buildEmptyState('No selected talents yet');
@@ -152,7 +159,7 @@ class _FilmmakerInterviewsScreenState extends State<FilmmakerInterviewsScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              item.auditionTitle ?? 'Interview',
+              '${item.auditionTitle ?? 'Interview'} ${item.talentName != null ? '- ${item.talentName}' : ''}',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     color: colors.onBackground,
               ),
@@ -169,12 +176,11 @@ class _FilmmakerInterviewsScreenState extends State<FilmmakerInterviewsScreen>
               ),
             const SizedBox(height: AppTheme.spacing8),
             Text(
-              item.interviewDate,
+              _formatDate(item.interviewDate),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: colors.onSurfaceVariant,
               ),
             ),
-            // talent name not provided in this response; skip
             const SizedBox(height: AppTheme.spacing12),
             Container(
               padding: const EdgeInsets.symmetric(
@@ -196,6 +202,15 @@ class _FilmmakerInterviewsScreenState extends State<FilmmakerInterviewsScreen>
         ),
       ),
     );
+  }
+
+  String _formatDate(String dateString) {
+    try {
+      final date = DateTime.parse(dateString);
+      return DateFormat('MMMM dd, yyyy - HH:mm').format(date);
+    } catch (e) {
+      return dateString;
+    }
   }
 
   Widget _buildEmptyState(String message) {
